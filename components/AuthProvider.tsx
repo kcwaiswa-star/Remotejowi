@@ -1,6 +1,13 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, User, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  User,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut,
+} from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, googleProvider } from '@/lib/firebase';
 
@@ -24,6 +31,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isDevPremium, setIsDevPremium] = useState(false);
 
   useEffect(() => {
+    // Handle return from Google redirect (mobile login)
+    getRedirectResult(auth).catch((e) => {
+      console.error('Redirect result error:', e);
+    });
+
     const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setLoading(false);
@@ -41,26 +53,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   async function ensureUserDoc(u: User) {
-    const ref = doc(db, 'users', u.uid);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        uid: u.uid,
-        email: u.email,
-        displayName: u.displayName,
-        photoURL: u.photoURL,
-        isPremium: false,
-        freeChecksUsedThisMonth: 0,
-        lastCheckMonth: '',
-        learningList: [],
-        updatedAt: serverTimestamp(),
-      });
+    try {
+      const ref = doc(db, 'users', u.uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          uid: u.uid,
+          email: u.email,
+          displayName: u.displayName,
+          photoURL: u.photoURL,
+          isPremium: false,
+          freeChecksUsedThisMonth: 0,
+          lastCheckMonth: '',
+          learningList: [],
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      console.error('ensureUserDoc failed:', e);
     }
   }
 
   async function refreshPremium() {
     try {
       const res = await fetch('/api/premium-status', { cache: 'no-store' });
+      if (!res.ok) return;
       const data = await res.json();
       setIsPremium(data.isPremium);
       setIsDevPremium(data.isDevPremium);
@@ -68,7 +85,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function signIn() {
-    await signInWithPopup(auth, googleProvider);
+    try {
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      if (isMobile) {
+        // Mobile browsers block popups — redirect the whole page instead
+        await signInWithRedirect(auth, googleProvider);
+      } else {
+        await signInWithPopup(auth, googleProvider);
+      }
+    } catch (e: any) {
+      console.error('Sign-in error:', e);
+      alert('Sign in failed: ' + (e?.code || e?.message || 'Unknown error'));
+    }
   }
 
   async function signOutUser() {
