@@ -1,27 +1,14 @@
-import admin from 'firebase-admin';
 import Parser from 'rss-parser';
 import crypto from 'crypto';
 
 const rss = new Parser();
 
-const projectId = process.env.FIREBASE_PROJECT_ID;
-const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-let privateKey = process.env.FIREBASE_PRIVATE_KEY || '';
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
-if (!projectId || !clientEmail || !privateKey) {
-  throw new Error('Missing FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, or FIREBASE_PRIVATE_KEY');
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
 }
-
-// Fix escaped newlines and accidental surrounding quotes
-privateKey = privateKey
-  .replace(/^["']|["']$/g, '')
-  .replace(/\\n/g, '\n');
-
-admin.initializeApp({
-  credential: admin.credential.cert({ projectId, clientEmail, privateKey }),
-  projectId,
-});
-const db = admin.firestore();
 
 const UA = 'RemotejowiBot/1.0 (+https://remotejowi.vercel.app)';
 
@@ -77,6 +64,16 @@ function guessCategory(text = '') {
   return 'Education, Healthcare & Specialized Fields';
 }
 
+function toSafeIso(dateStr) {
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return new Date().toISOString();
+    return d.toISOString();
+  } catch {
+    return new Date().toISOString();
+  }
+}
+
 function normalizeCommon(raw, source) {
   const title = (raw.title || raw.position || raw.job_title || '').trim();
   const company = (raw.company || raw.company_name || raw.companyName || raw.organization || '').trim();
@@ -86,7 +83,11 @@ function normalizeCommon(raw, source) {
     raw.pubDate || raw.published_at || raw.publishedAt || raw.published || raw.created_at || raw.date || new Date().toISOString();
   const blob = `${title} ${description}`;
 
+  const key = `${company}|${title}|${source}`.toLowerCase().replace(/\s+/g, '-');
+  const id = crypto.createHash('md5').update(key).digest('hex').slice(0, 24);
+
   return {
+    id,
     title,
     company,
     description,
@@ -94,13 +95,14 @@ function normalizeCommon(raw, source) {
     source,
     regions: guessRegions(blob + ' ' + (raw.location || '') + ' ' + (raw.candidate_required_location || '')),
     seniority: guessSeniority(title + ' ' + description),
-    yearsRequired: null,
+    years_required: null,
     salary: raw.salary || raw.salary_range || raw.salaryRange || null,
     category: guessCategory(title + ' ' + description),
-    postedAt: new Date(postedAtRaw).toISOString(),
+    posted_at: toSafeIso(postedAtRaw),
     vacancies: null,
-    isLegit: true,
+    is_legit: true,
     tags: [],
+    updated_at: new Date().toISOString(),
   };
 }
 
@@ -124,13 +126,19 @@ async function fetchHimalayas() {
 }
 
 async function fetchJobicy() {
-  const json = await fetchJson('https://jobicy.com/api/v2/remote-jobs?count=50');
+  // Try v2 first, then fallback to /api/jobs
+  let json;
+  try {
+    json = await fetchJson('https://jobicy.com/api/v2/remote-jobs?count=50');
+  } catch {
+    json = await fetchJson('https://jobicy.com/api/jobs?count=50');
+  }
   return (json.jobs || []).map((j) =>
     normalizeCommon(
       {
         title: j.jobTitle,
         company: j.companyName,
-        description: j.jobDescription,
+        description: j.jobDescription || j.jobExcerpt,
         url: j.url,
         pubDate: j.pubDate,
         location: j.jobGeo,
@@ -215,36 +223,42 @@ async function fetchWWR() {
   );
 }
 
-function jobId(j) {
-  const key = `${j.company}|${j.title}|${j.source}`.toLowerCase().replace(/\s+/g, '-');
-  return crypto.createHash('md5').update(key).digest('hex').slice(0, 24);
-}
-
-async function upsert(jobs) {
-  const seen = new Set();
-  let batch = db.batch();
-  let writes = 0;
+async function upsertToSupabase(jobs) {
+  if (!jobs.length) return 0;
+  // Dedupe by id within the batch
+  const map = new Map();
   for (const j of jobs) {
-    if (!j.title || !j.company || !j.url) continue;
-    const id = jobId(j);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const ref = db.collection('jobs').doc(id);
-    batch.set(ref, { ...j, id, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
-    writes++;
-    if (writes >= 450) {
-      await batch.commit();
-      batch = db.batch();
-      writes = 0;
-    }
+    if (!j.title || !j.company || !j.url || !j.id) continue;
+    map.set(j.id, j);
   }
-  if (writes > 0) await batch.commit();
-  return seen.size;
+  const rows = [...map.values()];
+  let inserted = 0;
+
+  // Chunk to be safe
+  const chunkSize = 200;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/jobs?on_conflict=id`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify(chunk),
+    });
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(`Supabase upsert failed: HTTP ${res.status} ${txt.slice(0, 200)}`);
+    }
+    inserted += chunk.length;
+  }
+  return inserted;
 }
 
 async function run() {
-  console.log('Using Firebase project:', projectId);
-  const results = [];
+  console.log('Scraper started. Target Supabase host:', SUPABASE_URL.replace(/^https?:\/\//, ''));
   const tasks = [
     ['himalayas', fetchHimalayas],
     ['jobicy', fetchJobicy],
@@ -257,19 +271,12 @@ async function run() {
   for (const [name, fn] of tasks) {
     try {
       const jobs = await fn();
-      const n = await upsert(jobs);
+      const n = await upsertToSupabase(jobs);
       console.log(`✓ ${name}: ${n} jobs`);
-      results.push({ name, count: n });
     } catch (err) {
       console.error(`✗ ${name}:`, err.message);
-      results.push({ name, error: err.message });
     }
   }
-
-  await db.collection('meta').doc('scrape-runs').set(
-    { lastRun: admin.firestore.FieldValue.serverTimestamp(), results },
-    { merge: true }
-  );
   console.log('Done.');
 }
 
