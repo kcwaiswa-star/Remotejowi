@@ -1,10 +1,40 @@
 import admin from 'firebase-admin';
 import Parser from 'rss-parser';
+import crypto from 'crypto';
 
 const rss = new Parser();
 
-const SA = JSON.parse(Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString());
-admin.initializeApp({ credential: admin.credential.cert(SA) });
+function loadServiceAccount() {
+  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim();
+  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT_BASE64 is missing');
+
+  let parsed;
+  // If raw JSON was pasted by mistake, handle it
+  if (raw.startsWith('{')) {
+    parsed = JSON.parse(raw);
+  } else {
+    const clean = raw.replace(/^\uFEFF/, '').replace(/\s+/g, '');
+    const decoded = Buffer.from(clean, 'base64').toString('utf8').replace(/^\uFEFF/, '');
+    try {
+      parsed = JSON.parse(decoded);
+    } catch (e) {
+      console.error('Decoded text starts with:', JSON.stringify(decoded.slice(0, 120)));
+      throw e;
+    }
+  }
+
+  if (parsed.private_key) {
+    parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+  }
+  return parsed;
+}
+
+const SA = loadServiceAccount();
+
+admin.initializeApp({
+  credential: admin.credential.cert(SA),
+  projectId: SA.project_id,
+});
 const db = admin.firestore();
 
 const UA = 'RemotejowiBot/1.0 (+https://remotejowi.vercel.app)';
@@ -13,7 +43,10 @@ async function fetchJson(url, timeout = 20000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeout);
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: ctrl.signal });
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      signal: ctrl.signal,
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
     return res.json();
   } finally {
@@ -63,7 +96,8 @@ function normalizeCommon(raw, source) {
   const company = (raw.company || raw.company_name || raw.companyName || raw.organization || '').trim();
   const description = (raw.description || raw.descriptionHtml || raw.description_html || raw.content || '').slice(0, 8000);
   const url = raw.url || raw.url_original || raw.application_url || raw.link || '';
-  const postedAtRaw = raw.pubDate || raw.published_at || raw.publishedAt || raw.published || raw.created_at || raw.date || new Date().toISOString();
+  const postedAtRaw =
+    raw.pubDate || raw.published_at || raw.publishedAt || raw.published || raw.created_at || raw.date || new Date().toISOString();
   const blob = `${title} ${description}`;
 
   return {
@@ -177,7 +211,9 @@ async function fetchArbeitnow() {
 }
 
 async function fetchWWR() {
-  const feed = await rss.parseURL('https://weworkremotely.com/remote-jobs.rss');
+  const feed = await rss.parseURL('https://weworkremotely.com/remote-jobs.rss', {
+    headers: { 'User-Agent': UA },
+  });
   return (feed.items || []).map((it) =>
     normalizeCommon(
       {
@@ -195,7 +231,7 @@ async function fetchWWR() {
 
 function jobId(j) {
   const key = `${j.company}|${j.title}|${j.source}`.toLowerCase().replace(/\s+/g, '-');
-  return Buffer.from(key).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 32);
+  return crypto.createHash('md5').update(key).digest('hex').slice(0, 24);
 }
 
 async function upsert(jobs) {
@@ -221,6 +257,7 @@ async function upsert(jobs) {
 }
 
 async function run() {
+  console.log('Using Firebase project:', SA.project_id);
   const results = [];
   const tasks = [
     ['himalayas', fetchHimalayas],
