@@ -1,27 +1,83 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { collection, getDocs, query, orderBy, limit } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 import type { Job } from '@/lib/types';
 import JobCard from '@/components/JobCard';
-import { Search, Filter, Loader2 } from 'lucide-react';
+import { Search, Filter } from 'lucide-react';
 
 const REGIONS = ['All','WFA','EMEA','AMER','APAC','NAM','LATAM','EU_UK','US_ONLY','MEA_SSA','UTC_EOR'];
+
+type SupabaseJobRow = {
+  id: string;
+  title: string;
+  company: string;
+  url: string;
+  source: string | null;
+  description: string | null;
+  regions: string[] | null;
+  seniority: string | null;
+  years_required: string | null;
+  salary: string | null;
+  category: string | null;
+  posted_at: string;
+  vacancies: number | null;
+  is_legit: boolean | null;
+  tags: string[] | null;
+};
+
+function mapRow(r: SupabaseJobRow): Job {
+  return {
+    id: r.id,
+    title: r.title,
+    company: r.company,
+    url: r.url,
+    source: r.source || 'supabase',
+    description: r.description || '',
+    regions: (r.regions || ['WFA']) as any,
+    seniority: (r.seniority || 'Mid-level') as any,
+    yearsRequired: r.years_required,
+    salary: r.salary,
+    category: r.category || 'Other',
+    postedAt: r.posted_at,
+    vacancies: r.vacancies,
+    isLegit: r.is_legit !== false,
+    tags: r.tags || [],
+  };
+}
 
 export default function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [region, setRegion] = useState('All');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     (async () => {
       try {
-        const q = query(collection(db, 'jobs'), orderBy('postedAt', 'desc'), limit(120));
-        const snap = await getDocs(q);
-        setJobs(snap.docs.map((d) => ({ ...(d.data() as Job), id: d.id })));
-      } catch (e) {
-        console.error('Failed to load jobs:', e);
+        const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const supaKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+        if (!supaUrl || !supaKey) {
+          throw new Error('Supabase env vars missing (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY)');
+        }
+        const res = await fetch(
+          `${supaUrl}/rest/v1/jobs?select=*&order=posted_at.desc&limit=200`,
+          {
+            headers: {
+              apikey: supaKey,
+              Authorization: `Bearer ${supaKey}`,
+            },
+            cache: 'no-store',
+          }
+        );
+        if (!res.ok) {
+          const txt = await res.text();
+          throw new Error(`Supabase read failed: HTTP ${res.status} ${txt.slice(0, 200)}`);
+        }
+        const rows: SupabaseJobRow[] = await res.json();
+        setJobs(rows.map(mapRow));
+      } catch (e: any) {
+        console.error(e);
+        setError(e.message || 'Failed to load jobs');
       }
       setLoading(false);
     })();
@@ -70,14 +126,23 @@ export default function JobsPage() {
             <div key={i} className="glass rounded-2xl h-40 animate-pulse" />
           ))}
         </div>
+      ) : error ? (
+        <div className="glass rounded-2xl p-8 text-center text-red-400">
+          <p className="mb-2 font-semibold">Could not load jobs</p>
+          <p className="text-xs">{error}</p>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20 text-slate-500">
           <Filter className="mx-auto mb-3" size={32} />
           <p className="mb-2">
-            {jobs.length === 0 ? 'No jobs in database yet — run the scraper once.' : 'No jobs match. Try clearing the filter.'}
+            {jobs.length === 0
+              ? 'No jobs in database yet — run the scraper once.'
+              : 'No jobs match. Try clearing the filter.'}
           </p>
           {jobs.length === 0 && (
-            <p className="text-xs text-slate-600">GitHub repo → Actions tab → "Remotejowi Scraper" → Run workflow</p>
+            <p className="text-xs text-slate-600">
+              GitHub repo → Actions tab → "Remotejowi Scraper" → Run workflow
+            </p>
           )}
         </div>
       ) : (
