@@ -27,6 +27,21 @@ async function fetchJson(url, timeout = 20000) {
   }
 }
 
+async function fetchText(url, timeout = 20000) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, text/xml, */*' },
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+    return res.text();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 function guessRegions(text = '') {
   const t = text.toLowerCase();
   const out = new Set();
@@ -126,7 +141,6 @@ async function fetchHimalayas() {
 }
 
 async function fetchJobicy() {
-  // Try v2 first, then fallback to /api/jobs
   let json;
   try {
     json = await fetchJson('https://jobicy.com/api/v2/remote-jobs?count=50');
@@ -204,10 +218,11 @@ async function fetchArbeitnow() {
   );
 }
 
+// FIXED: fetch RSS as text ourselves, then parse with parseString
+// (avoids rss-parser's broken parseURL(url, {headers}) signature)
 async function fetchWWR() {
-  const feed = await rss.parseURL('https://weworkremotely.com/remote-jobs.rss', {
-    headers: { 'User-Agent': UA },
-  });
+  const xml = await fetchText('https://weworkremotely.com/remote-jobs.rss');
+  const feed = await rss.parseString(xml);
   return (feed.items || []).map((it) =>
     normalizeCommon(
       {
@@ -216,7 +231,7 @@ async function fetchWWR() {
         description: it.contentSnippet || it.content,
         url: it.link,
         pubDate: it.isoDate,
-        location: it.categories?.join(' '),
+        location: (it.categories || []).join(' '),
       },
       'weworkremotely'
     )
@@ -225,7 +240,6 @@ async function fetchWWR() {
 
 async function upsertToSupabase(jobs) {
   if (!jobs.length) return 0;
-  // Dedupe by id within the batch
   const map = new Map();
   for (const j of jobs) {
     if (!j.title || !j.company || !j.url || !j.id) continue;
@@ -233,9 +247,8 @@ async function upsertToSupabase(jobs) {
   }
   const rows = [...map.values()];
   let inserted = 0;
-
-  // Chunk to be safe
   const chunkSize = 200;
+
   for (let i = 0; i < rows.length; i += chunkSize) {
     const chunk = rows.slice(i, i + chunkSize);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/jobs?on_conflict=id`, {
@@ -250,7 +263,7 @@ async function upsertToSupabase(jobs) {
     });
     if (!res.ok) {
       const txt = await res.text();
-      throw new Error(`Supabase upsert failed: HTTP ${res.status} ${txt.slice(0, 200)}`);
+      throw new Error(`Supabase upsert failed: HTTP ${res.status} ${txt.slice(0, 300)}`);
     }
     inserted += chunk.length;
   }
