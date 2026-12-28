@@ -4,36 +4,22 @@ import crypto from 'crypto';
 
 const rss = new Parser();
 
-function loadServiceAccount() {
-  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || '').trim();
-  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT_BASE64 is missing');
+const projectId = process.env.FIREBASE_PROJECT_ID;
+const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+let privateKey = process.env.FIREBASE_PRIVATE_KEY || '';
 
-  let parsed;
-  // If raw JSON was pasted by mistake, handle it
-  if (raw.startsWith('{')) {
-    parsed = JSON.parse(raw);
-  } else {
-    const clean = raw.replace(/^\uFEFF/, '').replace(/\s+/g, '');
-    const decoded = Buffer.from(clean, 'base64').toString('utf8').replace(/^\uFEFF/, '');
-    try {
-      parsed = JSON.parse(decoded);
-    } catch (e) {
-      console.error('Decoded text starts with:', JSON.stringify(decoded.slice(0, 120)));
-      throw e;
-    }
-  }
-
-  if (parsed.private_key) {
-    parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
-  }
-  return parsed;
+if (!projectId || !clientEmail || !privateKey) {
+  throw new Error('Missing FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, or FIREBASE_PRIVATE_KEY');
 }
 
-const SA = loadServiceAccount();
+// Fix escaped newlines and accidental surrounding quotes
+privateKey = privateKey
+  .replace(/^["']|["']$/g, '')
+  .replace(/\\n/g, '\n');
 
 admin.initializeApp({
-  credential: admin.credential.cert(SA),
-  projectId: SA.project_id,
+  credential: admin.credential.cert({ projectId, clientEmail, privateKey }),
+  projectId,
 });
 const db = admin.firestore();
 
@@ -257,7 +243,7 @@ async function upsert(jobs) {
 }
 
 async function run() {
-  console.log('Using Firebase project:', SA.project_id);
+  console.log('Using Firebase project:', projectId);
   const results = [];
   const tasks = [
     ['himalayas', fetchHimalayas],
