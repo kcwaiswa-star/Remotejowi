@@ -27,17 +27,17 @@ type SupabaseJobRow = {
 function mapRow(r: SupabaseJobRow): Job {
   return {
     id: r.id,
-    title: r.title,
-    company: r.company,
-    url: r.url,
-    source: r.source || 'supabase',
+    title: r.title || 'Untitled',
+    company: r.company || 'Unknown',
+    url: r.url || '',
+    source: r.source || 'manual',
     description: r.description || '',
-    regions: (r.regions || ['WFA']) as any,
+    regions: (r.regions && r.regions.length ? r.regions : ['WFA']) as any,
     seniority: (r.seniority || 'Mid-level') as any,
     yearsRequired: r.years_required,
     salary: r.salary,
     category: r.category || 'Other',
-    postedAt: r.posted_at,
+    postedAt: r.posted_at || new Date().toISOString(),
     vacancies: r.vacancies,
     isLegit: r.is_legit !== false,
     tags: r.tags || [],
@@ -56,16 +56,12 @@ export default function JobsPage() {
       try {
         const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
         const supaKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-        if (!supaUrl || !supaKey) {
-          throw new Error('Supabase env vars missing (NEXT_PUBLIC_SUPABASE_URL / ANON_KEY)');
-        }
+        if (!supaUrl || !supaKey) throw new Error('Supabase env vars missing');
+
         const res = await fetch(
           `${supaUrl}/rest/v1/jobs?select=*&order=posted_at.desc&limit=200`,
           {
-            headers: {
-              apikey: supaKey,
-              Authorization: `Bearer ${supaKey}`,
-            },
+            headers: { apikey: supaKey, Authorization: `Bearer ${supaKey}` },
             cache: 'no-store',
           }
         );
@@ -88,16 +84,20 @@ export default function JobsPage() {
     const s = search.toLowerCase();
     const okSearch =
       !s ||
-      j.title.toLowerCase().includes(s) ||
-      j.company.toLowerCase().includes(s) ||
+      (j.title || '').toLowerCase().includes(s) ||
+      (j.company || '').toLowerCase().includes(s) ||
       (j.tags || []).some((t) => t.toLowerCase().includes(s));
     return okRegion && okSearch;
   });
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
-      <h1 className="text-3xl font-extrabold mb-2">Remote jobs</h1>
-      <p className="text-slate-400 mb-6">{jobs.length} roles · refreshed every 30 min</p>
+      <div className="flex items-start justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-3xl font-extrabold mb-2">Remote jobs</h1>
+          <p className="text-slate-400">{jobs.length} role{jobs.length === 1 ? '' : 's'}</p>
+        </div>
+      </div>
 
       <div className="flex flex-col md:flex-row gap-3 mb-6">
         <div className="relative flex-1">
@@ -127,22 +127,22 @@ export default function JobsPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="glass rounded-2xl p-8 text-center text-red-400">
-          <p className="mb-2 font-semibold">Could not load jobs</p>
-          <p className="text-xs">{error}</p>
+        <div className="glass rounded-2xl p-8 text-center">
+          <p className="font-semibold text-red-400 mb-2">Could not load jobs</p>
+          <p className="text-xs text-red-300 break-words">{error}</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20 text-slate-500">
           <Filter className="mx-auto mb-3" size={32} />
           <p className="mb-2">
             {jobs.length === 0
-              ? 'No jobs in database yet — run the scraper once.'
+              ? 'No jobs in database yet — go to /ingest to paste your first one.'
               : 'No jobs match. Try clearing the filter.'}
           </p>
           {jobs.length === 0 && (
-            <p className="text-xs text-slate-600">
-              GitHub repo → Actions tab → "Remotejowi Scraper" → Run workflow
-            </p>
+            <a href="/ingest" className="inline-block mt-3 px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm">
+              Open /ingest
+            </a>
           )}
         </div>
       ) : (
