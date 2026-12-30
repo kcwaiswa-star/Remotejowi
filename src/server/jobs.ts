@@ -55,8 +55,8 @@ export const listJobsFn = createServerFn({ method: 'GET' })
     const cvText = session.user ? (session.profile?.cvText ?? '') : ''
     const scored =
       cvText.trim().length >= 40
-        ? jobs.map((job) => ({ ...job, matchScore: buildReadiness(job, cvText).score }))
-        : jobs.map((job) => ({ ...job, matchScore: null as number | null }))
+        ? jobs.map((job) => ({ ...job, recruiterContacts: [], matchScore: buildReadiness(job, cvText).score }))
+        : jobs.map((job) => ({ ...job, recruiterContacts: [], matchScore: null as number | null }))
     return { ok: true as const, jobs: scored }
   })
 
@@ -75,7 +75,7 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
     if (!session.user) {
       return {
         ok: true as const,
-        job,
+        job: { ...job, recruiterContacts: [] },
         signedIn: false as const,
         plan: 'free' as const,
         saved: false,
@@ -152,7 +152,7 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
 
     return {
       ok: true as const,
-      job,
+      job: { ...job, recruiterContacts: [] },
       signedIn: true as const,
       plan: session.plan,
       saved: Boolean(savedRow.data),
@@ -274,7 +274,11 @@ export const listSavedFn = createServerFn({ method: 'GET' }).handler(async () =>
         jobs: Record<string, unknown> | null
       }
       if (!r.jobs) return null
-      return { jobId: String(r.jobs.id), createdAt: r.created_at, job: mapJobRow(r.jobs) }
+      return {
+        jobId: String(r.jobs.id),
+        createdAt: r.created_at,
+        job: { ...mapJobRow(r.jobs), recruiterContacts: [] },
+      }
     })
     .filter((j): j is SavedJobRow => j !== null)
 

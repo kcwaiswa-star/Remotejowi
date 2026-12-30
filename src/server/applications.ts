@@ -80,7 +80,7 @@ export const listApplicationsFn = createServerFn({ method: 'GET' }).handler(asyn
         jobs: Record<string, unknown> | null
       }
       if (!r.jobs) return null
-      const job = mapJobRow(r.jobs)
+      const job = { ...mapJobRow(r.jobs), recruiterContacts: [] }
       return {
         job: { ...job, matchScore: hasCv ? buildReadiness(job, cv).score : null },
         status: r.status,
