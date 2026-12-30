@@ -277,7 +277,7 @@ export const listSavedFn = createServerFn({ method: 'GET' }).handler(async () =>
       return {
         jobId: String(r.jobs.id),
         createdAt: r.created_at,
-        job: { ...mapJobRow(r.jobs), recruiterContacts: [] },
+        job: { ...mapJobRow(r.jobs), recruiterContacts: [] as import('../lib/types').RecruiterContact[] },
       }
     })
     .filter((j): j is SavedJobRow => j !== null)
