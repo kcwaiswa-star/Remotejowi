@@ -58,6 +58,7 @@ create table if not exists public.jobs (
   recruiter_contacts jsonb not null default '[]'::jsonb,
   apply_url text,
   source text,
+  location_scope text,
   created_at timestamptz not null default now()
 );
 
@@ -115,6 +116,21 @@ create table if not exists public.winner_blueprints (
 create index if not exists winner_blueprints_user_created_idx
   on public.winner_blueprints (user_id, created_at desc);
 
+-- --------------------------------------------------------------- applications
+create table if not exists public.applications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  job_id text not null references public.jobs (id) on delete cascade,
+  status text not null check (status in ('applied', 'interviewing', 'offer', 'rejected')),
+  note text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, job_id)
+);
+
+create index if not exists applications_user_idx
+  on public.applications (user_id, updated_at desc);
+
 -- ------------------------------------------------------------------ grants
 grant select on public.jobs to anon, authenticated;
 grant select, insert, update, delete on public.profiles to authenticated;
@@ -123,6 +139,7 @@ grant select, insert, delete on public.saved_jobs to authenticated;
 grant select, insert, update, delete on public.readiness_checks to authenticated;
 grant select, insert, update, delete on public.apply_kits to authenticated;
 grant select, insert, update, delete on public.winner_blueprints to authenticated;
+grant select, insert, update, delete on public.applications to authenticated;
 
 -- Server-side maintenance (scripts, admin tasks) connects with the service role.
 grant usage on schema public to service_role;
@@ -136,6 +153,7 @@ alter table public.saved_jobs enable row level security;
 alter table public.readiness_checks enable row level security;
 alter table public.apply_kits enable row level security;
 alter table public.winner_blueprints enable row level security;
+alter table public.applications enable row level security;
 
 drop policy if exists "profiles_select_own" on public.profiles;
 create policy "profiles_select_own" on public.profiles
@@ -169,6 +187,10 @@ create policy "apply_kits_all_own" on public.apply_kits
 
 drop policy if exists "winner_blueprints_all_own" on public.winner_blueprints;
 create policy "winner_blueprints_all_own" on public.winner_blueprints
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "applications_all_own" on public.applications;
+create policy "applications_all_own" on public.applications
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- --------------------------------------------------- new-user bootstrap

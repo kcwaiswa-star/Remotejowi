@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import {
   generateApplyKit,
   generateBlueprint,
+  generateOutreach,
   generateReadiness,
 } from '../lib/ai.server'
 import { FREE_LIMITS } from '../lib/limits'
@@ -159,4 +160,36 @@ export const runBlueprintFn = createServerFn({ method: 'POST' })
       contacts: isPro ? job.recruiterContacts : [],
     }
     return { ok: true as const, blueprint, source }
+  })
+
+export const runOutreachFn = createServerFn({ method: 'POST' })
+  .validator((data: { jobId: string; email: string }) => ({
+    jobId: String(data?.jobId ?? ''),
+    email: String(data?.email ?? ''),
+  }))
+  .handler(async ({ data }) => {
+    if (!isSupabaseConfigured()) return fail('ERROR', 'Supabase is not configured.')
+    const session = await loadSession()
+    if (!session.user) return fail('AUTH', 'Sign in to draft an outreach email.')
+    if (session.plan !== 'pro') {
+      return fail('LIMIT', 'Recruiter outreach emails are part of Pro. Upgrade to unlock them.')
+    }
+    const supabase = getSupabaseServerClient()
+    const job = await fetchJobById(supabase, data.jobId)
+    if (!job) return fail('NOT_FOUND', 'That job could not be found.')
+    const contact = job.recruiterContacts.find(
+      (c) => c.email.toLowerCase() === data.email.toLowerCase(),
+    )
+    if (!contact) return fail('NOT_FOUND', 'That recruiter contact is no longer listed.')
+    const cvText = session.profile?.cvText ?? ''
+    const { result, source } = await generateOutreach(job, cvText, {
+      name: contact.name,
+      title: contact.title,
+    })
+    return {
+      ok: true as const,
+      email: result,
+      source,
+      contact: { name: contact.name, email: contact.email },
+    }
   })

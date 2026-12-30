@@ -24,6 +24,7 @@ export type Job = {
   recruiterContacts: RecruiterContact[]
   applyUrl: string | null
   source: string | null
+  locationScope: string | null
 }
 
 export type ReadinessTask = {
@@ -84,6 +85,18 @@ export type Session = {
   profile: Profile | null
   /** false when SUPABASE_URL / SUPABASE_ANON_KEY are missing. */
   configured: boolean
+}
+
+export type ApplicationStatus = 'applied' | 'interviewing' | 'offer' | 'rejected'
+
+export type ApplicationInfo = {
+  status: ApplicationStatus
+  note: string | null
+}
+
+export type OutreachEmail = {
+  subject: string
+  body: string
 }
 
 export type SavedJobRow = {

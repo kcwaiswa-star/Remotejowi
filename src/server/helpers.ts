@@ -54,6 +54,7 @@ export function mapJobRow(row: Record<string, unknown>): Job {
     recruiterContacts: toContacts(row.recruiter_contacts),
     applyUrl: typeof row.apply_url === 'string' && row.apply_url ? row.apply_url : null,
     source: typeof row.source === 'string' && row.source ? row.source : null,
+    locationScope: typeof row.location_scope === 'string' ? row.location_scope : null,
   }
 }
 

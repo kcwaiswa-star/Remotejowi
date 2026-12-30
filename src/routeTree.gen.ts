@@ -16,6 +16,7 @@ import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthedProfileRouteImport } from './routes/_authed/profile'
 import { Route as AuthedSavedRouteImport } from './routes/_authed/saved'
+import { Route as AuthedTrackerRouteImport } from './routes/_authed/tracker'
 import { Route as AuthedUpgradeRouteImport } from './routes/_authed/upgrade'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as JobsIndexRouteImport } from './routes/jobs.index'
@@ -55,6 +56,11 @@ const AuthedSavedRoute = AuthedSavedRouteImport.update({
   path: '/saved',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedTrackerRoute = AuthedTrackerRouteImport.update({
+  id: '/tracker',
+  path: '/tracker',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedUpgradeRoute = AuthedUpgradeRouteImport.update({
   id: '/upgrade',
   path: '/upgrade',
@@ -83,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/profile': typeof AuthedProfileRoute
   '/saved': typeof AuthedSavedRoute
+  '/tracker': typeof AuthedTrackerRoute
   '/upgrade': typeof AuthedUpgradeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
@@ -95,6 +102,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/profile': typeof AuthedProfileRoute
   '/saved': typeof AuthedSavedRoute
+  '/tracker': typeof AuthedTrackerRoute
   '/upgrade': typeof AuthedUpgradeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
@@ -109,6 +117,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/_authed/profile': typeof AuthedProfileRoute
   '/_authed/saved': typeof AuthedSavedRoute
+  '/_authed/tracker': typeof AuthedTrackerRoute
   '/_authed/upgrade': typeof AuthedUpgradeRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/profile'
     | '/saved'
+    | '/tracker'
     | '/upgrade'
     | '/auth/callback'
     | '/jobs/$jobId'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/profile'
     | '/saved'
+    | '/tracker'
     | '/upgrade'
     | '/auth/callback'
     | '/jobs/$jobId'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/_authed/profile'
     | '/_authed/saved'
+    | '/_authed/tracker'
     | '/_authed/upgrade'
     | '/auth/callback'
     | '/jobs/$jobId'
@@ -216,6 +228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSavedRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/tracker': {
+      id: '/_authed/tracker'
+      path: '/tracker'
+      fullPath: '/tracker'
+      preLoaderRoute: typeof AuthedTrackerRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/upgrade': {
       id: '/_authed/upgrade'
       path: '/upgrade'
@@ -250,12 +269,14 @@ declare module '@tanstack/react-router' {
 interface AuthedRouteChildren {
   AuthedProfileRoute: typeof AuthedProfileRoute
   AuthedSavedRoute: typeof AuthedSavedRoute
+  AuthedTrackerRoute: typeof AuthedTrackerRoute
   AuthedUpgradeRoute: typeof AuthedUpgradeRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedProfileRoute: AuthedProfileRoute,
   AuthedSavedRoute: AuthedSavedRoute,
+  AuthedTrackerRoute: AuthedTrackerRoute,
   AuthedUpgradeRoute: AuthedUpgradeRoute,
 }
 

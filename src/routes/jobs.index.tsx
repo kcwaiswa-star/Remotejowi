@@ -1,6 +1,6 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import * as React from 'react'
-import { Search, SlidersHorizontal, X } from 'lucide-react'
+import { Globe, Search, SlidersHorizontal, X } from 'lucide-react'
 import { JobCard } from '../components/JobCard'
 import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
@@ -15,12 +15,17 @@ type LevelFilter = 'entry' | 'mid' | undefined
 export const Route = createFileRoute('/jobs/')({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { q?: string; level?: 'entry' | 'mid' } => ({
+  ): { q?: string; level?: 'entry' | 'mid'; worldwide?: boolean } => ({
     q: typeof search.q === 'string' && search.q.trim() ? search.q.trim().slice(0, 80) : undefined,
     level: search.level === 'entry' || search.level === 'mid' ? search.level : undefined,
+    worldwide:
+      search.worldwide === true || search.worldwide === '1' || search.worldwide === 'true'
+        ? true
+        : undefined,
   }),
-  loaderDeps: ({ search: { q, level } }) => ({ q, level }),
-  loader: ({ deps }) => listJobsFn({ data: { q: deps.q, level: deps.level } }),
+  loaderDeps: ({ search: { q, level, worldwide } }) => ({ q, level, worldwide }),
+  loader: ({ deps }) =>
+    listJobsFn({ data: { q: deps.q, level: deps.level, worldwide: deps.worldwide } }),
   component: JobsPage,
 })
 
@@ -34,25 +39,27 @@ function JobsPage() {
   const data = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = useNavigate()
+  const { session } = Route.useRouteContext()
   const [query, setQuery] = React.useState(search.q ?? '')
 
   React.useEffect(() => {
     setQuery(search.q ?? '')
   }, [search.q])
 
-  function applyFilters(next: { q?: string; level?: LevelFilter }) {
+  function applyFilters(next: { q?: string; level?: LevelFilter; worldwide?: boolean }) {
     navigate({
       to: '/jobs',
       search: {
         q: next.q?.trim() ? next.q.trim() : undefined,
         level: next.level,
+        worldwide: next.worldwide || undefined,
       },
     })
   }
 
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    applyFilters({ q: query, level: search.level })
+    applyFilters({ q: query, level: search.level, worldwide: search.worldwide })
   }
 
   function clearAll() {
@@ -61,20 +68,42 @@ function JobsPage() {
   }
 
   const jobs = data.ok ? data.jobs : []
-  const hasFilters = Boolean(search.q || search.level)
+  const hasFilters = Boolean(search.q || search.level || search.worldwide)
+  const worldwideCount = jobs.filter((j) => j.locationScope === 'worldwide').length
+  const cvReady = Boolean(session.profile?.cvText && session.profile.cvText.trim().length >= 40)
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <div className="max-w-2xl">
-        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Job board</p>
+      <div className="max-w-3xl">
+        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+          Live remote roles
+        </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-          Curated remote jobs for early-career applicants
+          Remote jobs that are actually open to you
         </h1>
         <p className="mt-3 text-muted-foreground">
-          Entry- and mid-level roles only. Open any job to check your CV readiness, generate an Apply
-          Kit, and see who to contact.
+          Entry- and mid-level roles from eight live feeds — filtered to jobs open worldwide or
+          across Africa, Asia and Latin America. No US-only noise, no expired ghost listings.
         </p>
       </div>
+
+      {!session.user ? (
+        <Alert tone="info" className="mt-6">
+          <Link to="/login" search={{ redirect: '/jobs' }} className="font-medium underline">
+            Log in
+          </Link>{' '}
+          and add your CV to see a{' '}
+          <span className="font-medium">match score on every role</span> — and to run the readiness
+          check and Apply Kit.
+        </Alert>
+      ) : !cvReady ? (
+        <Alert tone="info" className="mt-6">
+          <Link to="/profile" className="font-medium underline">
+            Add your CV
+          </Link>{' '}
+          to see a match score on every role and unlock the readiness check + Apply Kit.
+        </Alert>
+      ) : null}
 
       <div className="mt-8 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
         <form onSubmit={onSubmit} className="flex gap-2">
@@ -83,7 +112,7 @@ function JobsPage() {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search title, company, or skill (e.g. React, support, SQL)"
+              placeholder="Search role, company, or skill (e.g. support, React, SQL)"
               className="pl-9"
               aria-label="Search jobs"
             />
@@ -100,7 +129,7 @@ function JobsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            Level
+            Filter
           </span>
           {LEVEL_OPTIONS.map((option) => {
             const active = search.level === option.value
@@ -108,7 +137,9 @@ function JobsPage() {
               <button
                 key={option.label}
                 type="button"
-                onClick={() => applyFilters({ q: search.q, level: option.value })}
+                onClick={() =>
+                  applyFilters({ q: search.q, level: option.value, worldwide: search.worldwide })
+                }
                 className={cn(
                   'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                   active
@@ -120,6 +151,25 @@ function JobsPage() {
               </button>
             )
           })}
+          <button
+            type="button"
+            onClick={() =>
+              applyFilters({
+                q: search.q,
+                level: search.level,
+                worldwide: !search.worldwide,
+              })
+            }
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+              search.worldwide
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : 'border-border bg-background hover:bg-muted',
+            )}
+          >
+            <Globe className="h-3.5 w-3.5" />
+            Worldwide only
+          </button>
           {search.q ? (
             <Badge variant="secondary" className="ml-auto">
               “{search.q}”
@@ -131,7 +181,7 @@ function JobsPage() {
       {!data.ok ? (
         <Alert tone="error" className="mt-8">
           {data.message}{' '}
-          <Link to="/" className="font-medium underline">
+          <Link to="/" search={{}} className="font-medium underline">
             Back to home
           </Link>
         </Alert>
@@ -140,9 +190,10 @@ function JobsPage() {
           <div className="grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
             <Search className="h-5 w-5" />
           </div>
-          <h2 className="text-lg font-semibold">No jobs match those filters</h2>
+          <h2 className="text-lg font-semibold">No roles match those filters</h2>
           <p className="max-w-md text-sm text-muted-foreground">
-            Try a broader keyword, or clear the filters to see the full list.
+            Try a broader keyword or turn off the worldwide filter — the feed refreshes often, so
+            check back.
           </p>
           <Button variant="outline" onClick={clearAll}>
             Clear filters
@@ -150,14 +201,19 @@ function JobsPage() {
         </Card>
       ) : (
         <>
-          <div className="mt-8 flex items-center justify-between">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
-              {jobs.length} {jobs.length === 1 ? 'role' : 'roles'} found
+              <span className="font-medium text-foreground">{jobs.length}</span> roles ·{' '}
+              <span className="font-medium text-foreground">{worldwideCount}</span> open worldwide
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Sorted by newest · sources: We Work Remotely, Himalayas, Remote4Africa, Truly Remote
+              Work, Remote OK, Jobicy, Working Nomads, Remotive
             </p>
           </div>
           <div className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {jobs.map((job) => (
-              <JobCard key={job.id} job={job} />
+              <JobCard key={job.id} job={job} matchScore={job.matchScore} />
             ))}
           </div>
         </>

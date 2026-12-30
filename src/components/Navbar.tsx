@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { Bookmark, Briefcase, LogOut, UserRound } from 'lucide-react'
+import { Bookmark, Briefcase, ListChecks, LogOut, UserRound } from 'lucide-react'
 import type { Session } from '~/lib/types'
 import { cn } from '~/lib/utils'
 import { logoutFn } from '~/server/auth'
@@ -39,6 +39,13 @@ export function Navbar({ session }: { session: Session }) {
           </Link>
           {session.user ? (
             <>
+              <Link
+                to="/tracker"
+                activeProps={{ className: 'text-foreground font-medium' }}
+                className="rounded-md px-3 py-1.5 transition-colors hover:text-foreground"
+              >
+                Tracker
+              </Link>
               <Link
                 to="/saved"
                 activeProps={{ className: 'text-foreground font-medium' }}
@@ -100,6 +107,10 @@ export function Navbar({ session }: { session: Session }) {
         </Link>
         {session.user ? (
           <>
+            <Link to="/tracker" className="rounded-md px-2 py-1" activeProps={{ className: 'text-foreground font-medium' }}>
+              <ListChecks className="mr-1 inline h-3.5 w-3.5" />
+              Tracker
+            </Link>
             <Link to="/saved" className="rounded-md px-2 py-1" activeProps={{ className: 'text-foreground font-medium' }}>
               <Bookmark className="mr-1 inline h-3.5 w-3.5" />
               Saved

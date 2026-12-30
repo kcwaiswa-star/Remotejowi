@@ -65,6 +65,10 @@ function JobPage() {
           <Badge variant={job.level === 'entry' ? 'success' : 'default'}>
             {formatLevel(job.level)}
           </Badge>
+          {typeof data.matchScore === 'number' ? (
+            <Badge variant="outline">{data.matchScore}% match</Badge>
+          ) : null}
+          {job.locationScope === 'worldwide' ? <Badge variant="outline">Worldwide</Badge> : null}
           <span className="inline-flex items-center gap-1">
             <MapPin className="h-3.5 w-3.5" />
             {job.location}
@@ -96,7 +100,7 @@ function JobPage() {
               rel="noopener noreferrer"
               className={buttonVariants({ size: 'lg' })}
             >
-              Open original posting
+              Open posting &amp; apply
               <ArrowUpRight className="h-4 w-4" />
             </a>
             {job.source ? (
@@ -175,6 +179,8 @@ function JobPage() {
               blueprint: data.blueprint,
               usage: data.usage,
               cvReady: data.cvReady,
+              matchScore: data.matchScore,
+              application: data.application,
             }}
           />
         </div>

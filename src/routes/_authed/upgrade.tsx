@@ -35,18 +35,19 @@ function UpgradePage() {
       <div className="mx-auto max-w-2xl text-center">
         <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Pricing</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-          Unlock recruiter contacts and unlimited kits
+          Unlock recruiter emails, unlimited kits and the outreach writer
         </h1>
         <p className="mt-3 text-muted-foreground">
-          The free plan lets you try the workflow. Pro removes the limits and opens the paywall
-          that matters — the actual hiring manager and recruiter emails.
+          Try the whole workflow for free. Pro removes the caps and opens the part that gets you a
+          reply: the actual hiring manager and recruiter emails, plus an AI outreach email written
+          from your CV.
         </p>
       </div>
 
       {justUpgraded ? (
         <Alert tone="success" className="mt-8">
-          <span className="font-medium">You&apos;re on Pro.</span> Recruiter emails are now visible on
-          every job page.{' '}
+          <span className="font-medium">You&apos;re on Pro.</span> Recruiter emails and the outreach
+          writer are now unlocked on every job page.{' '}
           <Link to="/jobs" className="font-medium underline" search={{}}>
             Open a job →
           </Link>

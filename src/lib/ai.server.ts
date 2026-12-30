@@ -1,9 +1,10 @@
-import { buildApplyKit, buildBlueprint, buildReadiness } from './features'
+import { buildApplyKit, buildBlueprint, buildOutreach, buildReadiness } from './features'
 import type {
   ApplyKitAnswer,
   ApplyKitResult,
   BlueprintResult,
   Job,
+  OutreachEmail,
   ReadinessResult,
   ReadinessTask,
 } from './types'
@@ -318,4 +319,32 @@ Do not invent salary or company facts. Never include email addresses.`,
       : fallback.rejectionReasons,
   }
   return { result, source: 'ai' }
+}
+
+export async function generateOutreach(
+  job: Job,
+  cvText: string,
+  contact: { name: string; title: string },
+): Promise<{ result: OutreachEmail; source: Source }> {
+  const fallback = buildOutreach(job, cvText, contact)
+  const ai = await chatJson<{ subject?: unknown; body?: unknown }>(
+    `You write short, specific cold emails to recruiters and hiring managers for entry- and mid-level remote roles.
+Ground every claim strictly in the candidate's CV — never invent employers, metrics, or skills.
+Return ONLY valid JSON: {"subject": string, "body": string}
+Rules:
+- subject: 4-8 words, specific to the role and company. No emojis, no clichés.
+- body: 90-140 words, addressed to the recruiter by first name, names the role, cites one concrete fact from the CV, makes one clear ask (a short chat), and signs with the candidate's name only if present in the CV.
+- Plain text, no links, no placeholders.`,
+    `JOB:\n${jobContext(job)}\n\nCONTACT: ${contact.name} — ${contact.title}\n\nCANDIDATE CV:\n${cvContext(cvText)}\n\nReturn JSON only.`,
+  )
+  if (!ai) return { result: fallback, source: 'fallback' }
+  const subject = nonEmptyString(ai.subject)
+  const body = nonEmptyString(ai.body)
+  return {
+    result: {
+      subject: subject && subject.length <= 120 ? subject : fallback.subject,
+      body: body && body.length >= 120 ? body : fallback.body,
+    },
+    source: 'ai',
+  }
 }

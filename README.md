@@ -27,11 +27,14 @@ and reach recruiters directly instead of disappearing into an ATS black hole.
 - Public landing page + job board (filter by keyword and level)
 - Sign up / sign in with email + password or Google
 - Profile: upload a CV (PDF → text) or paste it, set target role and experience level
-- Job page with three panels:
-  1. **CV Readiness Check** — score, missing keywords, booster tasks with point boosts
-  2. **1-Click Apply Kit** — five tailored ATS answers + cover letter, each with a copy button
-  3. **Winner Blueprint & Recruiter Contacts** — typical profile, must-have keywords, standout
-     signals, rejection reasons, and contacts (emails only for Pro)
+- Live job board: 124 real remote roles, entry/mid filters, “Worldwide only” toggle, and a
+  deterministic **match score** on every card once your CV is saved
+- Job page with a guided “Your next step” strip and three panels:
+  1. **ATS Readiness Score** — score, missing keywords, booster tasks with point boosts
+  2. **Instant Apply Kit** — five tailored screening answers + cover letter, each with a copy button
+  3. **Winner Blueprint & Recruiter Emails** — typical profile, must-have keywords, standout
+     signals, rejection reasons; Pro sees verified contacts and can generate an **outreach email**
+- **Application tracker** (`/tracker`): move roles Applied → Interviewing → Offer / Rejected
 - Saved jobs shortlist (persists in Postgres)
 - Upgrade page that flips the account to Pro (demo checkout — see below)
 
@@ -39,11 +42,13 @@ and reach recruiters directly instead of disappearing into an ATS black hole.
 
 | | Free | Pro ($9/month) |
 | --- | --- | --- |
-| CV Readiness Checks | 3 per calendar month | Unlimited |
+| CV readiness scores | 3 per calendar month | Unlimited |
 | Apply Kits | 1 total | Unlimited |
 | Saved jobs | 20 | Unlimited |
+| Application tracker | ✅ Included | ✅ Included |
 | Winner Blueprint | Visible | Visible |
 | Recruiter emails | 🔒 Locked (teaser only) | ✅ Unlocked (`mailto:` links) |
+| AI outreach email writer | 🔒 Locked | ✅ Unlimited |
 
 Limits are enforced **server-side** in the server functions (`src/server/features.ts`,
 `src/server/jobs.ts`). The recruiter emails are stripped from the response for Free users — they
@@ -144,12 +149,17 @@ flip the plan from your webhook instead.
 The board is populated from live public feeds by `scripts/ingest-jobs.mjs`:
 
 - **We Work Remotely** RSS (customer support, design, programming, all-other)
-- **Himalayas** API, **RemoteOK** API, **Jobicy** API, **Working Nomads** API, **Remotive** API
+- **Himalayas** API (26 pages per sync)
+- **Remote4Africa** (entry-level and general listing pages — Africa & worldwide roles)
+- **Truly Remote Work** RSS (worldwide-only roles)
+- **RemoteOK**, **Jobicy**, **Working Nomads**, **Remotive** APIs
 
 The script filters for entry/mid-level relevance, removes senior roles and non-target verticals,
-normalises locations/salaries, extracts responsibilities/requirements/skills, stores the original
-posting URL (`apply_url`) and source, and upserts into `jobs`. Jobs no longer present in the
-fetched selection are removed. Re-run it on a schedule (e.g. GitHub Actions/Cron) to keep the
+and keeps only roles open **worldwide or across emerging markets** (Africa, Asia-Pacific, Latin
+America, EMEA). US/EU/UK-only listings are dropped. It normalises locations/salaries, extracts
+responsibilities/requirements/skills, stores the original posting URL (`apply_url`), source and
+`location_scope` (`worldwide` / `emerging`), and upserts into `jobs`. Jobs no longer present in
+the fetched selection are removed. Re-run it on a schedule (e.g. GitHub Actions/Cron) to keep the
 board fresh.
 
 **Recruiter emails** come only from the database (`jobs.recruiter_contacts`). With `--enrich`,
@@ -159,7 +169,8 @@ simply show “No contacts are listed for this job yet.” The model never gener
 
 ## How the AI and fallbacks work
 
-All three generators live in `src/lib/ai.server.ts` and `src/lib/features.ts`.
+The generators (readiness, Apply Kit, Winner Blueprint, outreach email) live in
+`src/lib/ai.server.ts` and `src/lib/features.ts`.
 
 - Provider order: `OPENAI_API_KEY` if set, otherwise `DEEPINFRA_API_KEY` (default model
   `openai/gpt-oss-120b`, `reasoning_effort: low`), or `AI_BASE_URL`/`AI_MODEL` overrides. The
@@ -181,17 +192,19 @@ src/
   routes/               TanStack Start file routes
     __root.tsx          Shell, nav/footer, session context (beforeLoad → getSessionFn)
     index.tsx           Landing page
-    jobs.index.tsx      Job board with ?q= and ?level= search params
-    jobs.$jobId.tsx     Job detail + 3-panel workspace
+    jobs.index.tsx      Job board with ?q=, ?level=, ?worldwide= search params + match scores
+    jobs.$jobId.tsx     Job detail + 3-panel workspace + tracker + outreach
     _authed.tsx         Pathless auth guard (redirects to /login)
     _authed/profile.tsx CV upload (PDF/paste), target role, experience level
     _authed/saved.tsx   Shortlist
+    _authed/tracker.tsx Application tracker board
     _authed/upgrade.tsx Pricing + demo checkout
     login.tsx / signup.tsx / logout.tsx / auth.callback.tsx
   server/               Server functions (server-side auth, limits, AI calls)
     auth.ts             login / signup / Google OAuth / callback / session
     jobs.ts             list, job workspace, save/unsave, saved list
-    features.ts         runReadiness / runApplyKit / runBlueprint (enforces free limits)
+    features.ts         runReadiness / runApplyKit / runBlueprint / runOutreach (limits)
+    applications.ts     tracker status get/set (RLS-scoped)
     profile.ts          save profile, extract text from PDF
     billing.ts          demo upgrade → activate_pro()
   lib/

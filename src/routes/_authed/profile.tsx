@@ -136,9 +136,10 @@ function ProfilePage() {
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Your profile</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Your career profile</h1>
           <p className="mt-1 text-muted-foreground">
-            Add your CV once. Every readiness check and Apply Kit is grounded in it.
+            Add your CV once to unlock match scores, readiness checks, Apply Kits and outreach
+            emails — all grounded in it.
           </p>
         </div>
         <Badge variant={session.plan === 'pro' ? 'pro' : 'secondary'}>
@@ -209,8 +210,8 @@ function ProfilePage() {
             <div>
               <CardTitle>Your CV</CardTitle>
               <CardDescription>
-                Upload a PDF (we extract the text) or paste it below. Editing is fine — the more
-                specific, the better the results.
+                Upload a PDF (we extract the text) or paste it below. The more specific and
+                keyword-rich it is, the higher your match scores and the better the answers.
               </CardDescription>
             </div>
             <label

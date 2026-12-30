@@ -10,11 +10,14 @@ import {
   Lock,
   Mail,
   RefreshCw,
+  Send,
   Sparkles,
   Target,
   XCircle,
 } from 'lucide-react'
 import type {
+  ApplicationInfo,
+  ApplicationStatus,
   ApplyKitResult,
   Job,
   Plan,
@@ -22,7 +25,8 @@ import type {
   WinnerBlueprint,
 } from '~/lib/types'
 import { cn } from '~/lib/utils'
-import { runApplyKitFn, runBlueprintFn, runReadinessFn } from '~/server/features'
+import { setApplicationStatusFn } from '~/server/applications'
+import { runApplyKitFn, runBlueprintFn, runOutreachFn, runReadinessFn } from '~/server/features'
 import { toggleSavedFn } from '~/server/jobs'
 import { CopyButton } from './CopyButton'
 import { ScoreRing } from './ScoreRing'
@@ -51,9 +55,18 @@ export type JobWorkspaceData = {
   blueprint: WinnerBlueprint | null
   usage: JobWorkspaceUsage | null
   cvReady: boolean
+  matchScore?: number | null
+  application?: ApplicationInfo | null
 }
 
 type PanelError = { message: string; limit?: boolean } | null
+
+const STAGE_LABELS: Record<ApplicationStatus, string> = {
+  applied: 'Applied',
+  interviewing: 'Interviewing',
+  offer: 'Offer',
+  rejected: 'Rejected',
+}
 
 function Spinner() {
   return <Loader2 className="h-4 w-4 animate-spin" />
@@ -69,18 +82,39 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
   const [blueprint, setBlueprint] = React.useState(data.blueprint)
   const [usage, setUsage] = React.useState(data.usage)
   const [cvReady, setCvReady] = React.useState(data.cvReady)
-  const [busy, setBusy] = React.useState<null | 'save' | 'readiness' | 'applyKit' | 'blueprint'>(null)
+  const [application, setApplication] = React.useState<ApplicationInfo | null>(
+    data.application ?? null,
+  )
+  const [busy, setBusy] = React.useState<
+    null | 'save' | 'application' | 'readiness' | 'applyKit' | 'blueprint' | 'outreach'
+  >(null)
+  const [outreachFor, setOutreachFor] = React.useState<string | null>(null)
+  const [outreach, setOutreach] = React.useState<{
+    email: string
+    subject: string
+    body: string
+  } | null>(null)
   const [sources, setSources] = React.useState<{
     readiness?: 'ai' | 'fallback'
     applyKit?: 'ai' | 'fallback'
     blueprint?: 'ai' | 'fallback'
+    outreach?: 'ai' | 'fallback'
   }>({})
   const [errors, setErrors] = React.useState<{
     save: PanelError
+    application: PanelError
     readiness: PanelError
     applyKit: PanelError
     blueprint: PanelError
-  }>({ save: null, readiness: null, applyKit: null, blueprint: null })
+    outreach: PanelError
+  }>({
+    save: null,
+    application: null,
+    readiness: null,
+    applyKit: null,
+    blueprint: null,
+    outreach: null,
+  })
   const [doneTasks, setDoneTasks] = React.useState<Set<string>>(new Set())
 
   React.useEffect(() => {
@@ -92,6 +126,7 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
     setBlueprint(data.blueprint)
     setUsage(data.usage)
     setCvReady(data.cvReady)
+    setApplication(data.application ?? null)
   }, [data])
 
   React.useEffect(() => {
@@ -102,10 +137,16 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
     setErrors((prev) => ({ ...prev, [key]: value }))
   }
 
+  function scrollTo(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   function requireSignIn() {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border p-4">
-        <p className="text-sm text-muted-foreground">Sign in to use this panel on {job.title}.</p>
+        <p className="text-sm text-muted-foreground">
+          Log in to run this panel for {job.title}.
+        </p>
         <Link
           to="/login"
           search={{ redirect: `/jobs/${job.id}` }}
@@ -121,7 +162,8 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border p-4">
         <p className="max-w-md text-sm text-muted-foreground">
-          {action} reads your CV and only uses facts from it. Add your CV once and every job uses it.
+          {action} reads your CV and only uses facts from it. Add your CV once and every role uses
+          it.
         </p>
         <Link to="/profile" className={buttonVariants({ size: 'sm' })}>
           <FileText className="h-3.5 w-3.5" />
@@ -144,6 +186,23 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
       setUsage((u) => (u ? { ...u, savedCount: res.savedCount } : u))
     } else {
       setError('save', { message: res.message, limit: res.code === 'LIMIT' })
+    }
+    setBusy(null)
+  }
+
+  async function handleApplication(status: string) {
+    if (!signedIn) return
+    setBusy('application')
+    setError('application', null)
+    const res = await setApplicationStatusFn({
+      data: { jobId: job.id, status: status || null },
+    })
+    if (res.ok) {
+      setApplication(
+        res.status ? { status: res.status as ApplicationStatus, note: null } : null,
+      )
+    } else {
+      setError('application', { message: res.message })
     }
     setBusy(null)
   }
@@ -209,6 +268,25 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
     setBusy(null)
   }
 
+  async function handleOutreach(email: string) {
+    setBusy('outreach')
+    setOutreachFor(email)
+    setError('outreach', null)
+    const res = await runOutreachFn({ data: { jobId: job.id, email } })
+    if (res.ok) {
+      setOutreach({
+        email: res.contact.email,
+        subject: res.email.subject,
+        body: res.email.body,
+      })
+      setSources((s) => ({ ...s, outreach: res.source }))
+    } else {
+      setError('outreach', { message: res.message, limit: res.code === 'LIMIT' })
+    }
+    setBusy(null)
+    setOutreachFor(null)
+  }
+
   const readinessLeft = usage?.readinessLeftThisMonth ?? null
   const applyKitsLeft = usage?.applyKitsLeft ?? null
   const readinessLimitReached = plan === 'free' && readinessLeft !== null && readinessLeft <= 0
@@ -224,9 +302,79 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
       )
     : null
 
+  // ------------------------------------------------------------ next step
+  let nextStep: { text: string; cta: React.ReactNode } | null = null
+  if (!signedIn) {
+    nextStep = {
+      text: 'Log in to score your CV against this role, generate the Apply Kit and reach the recruiter.',
+      cta: (
+        <Link
+          to="/login"
+          search={{ redirect: `/jobs/${job.id}` }}
+          className={buttonVariants({ size: 'sm' })}
+        >
+          Log in
+        </Link>
+      ),
+    }
+  } else if (!cvReady) {
+    nextStep = {
+      text: 'Upload your CV once — every score, answer and outreach email below is built from it.',
+      cta: (
+        <Link to="/profile" className={buttonVariants({ size: 'sm' })}>
+          Add my CV
+        </Link>
+      ),
+    }
+  } else if (!readiness) {
+    nextStep = {
+      text: 'Start here: score your CV for this exact role and see what to fix first.',
+      cta: (
+        <button type="button" onClick={() => scrollTo('readiness')} className={buttonVariants({ size: 'sm' })}>
+          <Target className="h-3.5 w-3.5" />
+          Score my CV
+        </button>
+      ),
+    }
+  } else if (!applyKit) {
+    nextStep = {
+      text: `Readiness is ${readiness.score}/100. Now turn it into tailored ATS answers and a cover letter.`,
+      cta: (
+        <button type="button" onClick={() => scrollTo('apply-kit')} className={buttonVariants({ size: 'sm' })}>
+          <ClipboardList className="h-3.5 w-3.5" />
+          Build my Apply Kit
+        </button>
+      ),
+    }
+  } else if (!blueprint) {
+    nextStep = {
+      text: 'See what winning applicants look like for this role — and who to contact.',
+      cta: (
+        <button type="button" onClick={() => scrollTo('blueprint')} className={buttonVariants({ size: 'sm' })}>
+          <Sparkles className="h-3.5 w-3.5" />
+          Reveal the blueprint
+        </button>
+      ),
+    }
+  } else if (!application) {
+    nextStep = {
+      text: 'You have everything you need. Apply through the posting above, then log the stage here so it shows up in your tracker.',
+      cta: null,
+    }
+  } else {
+    nextStep = {
+      text: `You are tracking this as “${STAGE_LABELS[application.status]}”. Keep the stage updated as you hear back.`,
+      cta: (
+        <Link to="/tracker" className={buttonVariants({ size: 'sm' })}>
+          Open tracker
+        </Link>
+      ),
+    }
+  }
+
   return (
     <div className="space-y-6">
-      {/* ------------------------------------------------ save / shortlist */}
+      {/* -------------------------------------------------- save + tracking */}
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
@@ -241,16 +389,39 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
           ) : (
             <Bookmark className="h-4 w-4" />
           )}
-          {saved ? 'Saved to shortlist' : 'Save to shortlist'}
+          {saved ? 'Saved' : 'Save to shortlist'}
         </Button>
-        {!signedIn ? (
+
+        {signedIn ? (
+          <label className="inline-flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Application stage</span>
+            <select
+              value={application?.status ?? ''}
+              onChange={(e) => handleApplication(e.target.value)}
+              disabled={busy === 'application'}
+              className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">Not tracked</option>
+              <option value="applied">Applied</option>
+              <option value="interviewing">Interviewing</option>
+              <option value="offer">Offer</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </label>
+        ) : (
           <span className="text-sm text-muted-foreground">
-            <Link to="/login" search={{ redirect: `/jobs/${job.id}` }} className="text-primary hover:underline">
+            <Link
+              to="/login"
+              search={{ redirect: `/jobs/${job.id}` }}
+              className="text-primary hover:underline"
+            >
               Log in
             </Link>{' '}
             to save jobs and run the panels.
           </span>
-        ) : usage ? (
+        )}
+
+        {signedIn && usage ? (
           <span className="text-sm text-muted-foreground">
             {usage.savedCount} saved
             {usage.savedLimit !== null ? ` of ${usage.savedLimit} (free limit)` : ''}
@@ -266,24 +437,48 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
             ) : null}
           </span>
         ) : null}
+        {errors.application ? (
+          <span className="text-sm text-red-600">{errors.application.message}</span>
+        ) : null}
       </div>
 
+      {/* ------------------------------------------------------- next step */}
+      {nextStep ? (
+        <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white text-indigo-600 shadow-sm">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">
+                  Your next step
+                </p>
+                <p className="text-sm text-indigo-950">{nextStep.text}</p>
+              </div>
+            </div>
+            {nextStep.cta}
+          </div>
+        </div>
+      ) : null}
+
       {/* ------------------------------------------------------ readiness */}
-      <section aria-labelledby="readiness-heading">
+      <section id="readiness" aria-labelledby="readiness-heading" className="scroll-mt-24">
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                Panel 1
+                01 · CV match
               </p>
-              <CardTitle id="readiness-heading">CV Readiness Check</CardTitle>
+              <CardTitle id="readiness-heading">ATS Readiness Score</CardTitle>
               <CardDescription>
-                An honest 0–100 score for this exact job, plus booster tasks that close the gap.
+                See how this exact CV scores against this exact role — and the fixes that raise it
+                fastest.
               </CardDescription>
             </div>
             {signedIn && plan === 'free' && usage ? (
               <Badge variant="secondary">
-                {usage.readinessLeftThisMonth ?? 0} of 3 checks left this month
+                {usage.readinessLeftThisMonth ?? 0} of 3 free scores left
               </Badge>
             ) : signedIn && plan === 'pro' ? (
               <Badge variant="pro">Unlimited</Badge>
@@ -293,7 +488,7 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
             {!signedIn ? (
               requireSignIn()
             ) : !cvReady ? (
-              requireCv('The readiness check')
+              requireCv('The readiness score')
             ) : readiness ? (
               <div className="grid gap-6 md:grid-cols-[auto_1fr]">
                 <div className="flex flex-col items-center gap-3">
@@ -301,7 +496,7 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                   <SourceBadge source={sources.readiness} />
                   {projectedScore !== null && projectedScore > readiness.score ? (
                     <p className="max-w-36 text-center text-xs text-muted-foreground">
-                      Projected with finished tasks:{' '}
+                      With all boosters done:{' '}
                       <span className="font-semibold text-emerald-700">{projectedScore}/100</span>
                     </p>
                   ) : null}
@@ -325,58 +520,65 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                     </div>
                   ) : null}
 
-                  <div className="space-y-2">
-                    {readiness.tasks.map((task) => {
-                      const checked = doneTasks.has(task.title)
-                      return (
-                        <label
-                          key={task.title}
-                          className={cn(
-                            'flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors',
-                            checked ? 'border-emerald-200 bg-emerald-50/60' : 'border-border hover:bg-muted/60',
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
-                            checked={checked}
-                            onChange={(e) => {
-                              setDoneTasks((prev) => {
-                                const next = new Set(prev)
-                                if (e.target.checked) next.add(task.title)
-                                else next.delete(task.title)
-                                return next
-                              })
-                            }}
-                          />
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={cn(
-                                  'text-sm font-medium',
-                                  checked && 'text-emerald-800 line-through decoration-emerald-500/60',
-                                )}
-                              >
-                                {task.title}
-                              </span>
-                              <Badge variant="success">+{task.boost} pts</Badge>
+                  <div>
+                    <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      Score boosters — tick one off to see your projected score rise
+                    </p>
+                    <div className="space-y-2">
+                      {readiness.tasks.map((task) => {
+                        const checked = doneTasks.has(task.title)
+                        return (
+                          <label
+                            key={task.title}
+                            className={cn(
+                              'flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors',
+                              checked
+                                ? 'border-emerald-200 bg-emerald-50/60'
+                                : 'border-border hover:bg-muted/60',
+                            )}
+                          >
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
+                              checked={checked}
+                              onChange={(e) => {
+                                setDoneTasks((prev) => {
+                                  const next = new Set(prev)
+                                  if (e.target.checked) next.add(task.title)
+                                  else next.delete(task.title)
+                                  return next
+                                })
+                              }}
+                            />
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={cn(
+                                    'text-sm font-medium',
+                                    checked && 'text-emerald-800 line-through decoration-emerald-500/60',
+                                  )}
+                                >
+                                  {task.title}
+                                </span>
+                                <Badge variant="success">+{task.boost} pts</Badge>
+                              </div>
+                              <p className="text-sm text-muted-foreground">{task.detail}</p>
                             </div>
-                            <p className="text-sm text-muted-foreground">{task.detail}</p>
-                          </div>
-                        </label>
-                      )
-                    })}
+                          </label>
+                        )
+                      })}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3">
                     {readinessLimitReached ? (
                       <>
                         <p className="text-sm text-muted-foreground">
-                          That was your last free check this month.
+                          That was your last free score this month.
                         </p>
                         <Link to="/upgrade" className={buttonVariants({ size: 'sm' })}>
                           <Sparkles className="h-3.5 w-3.5" />
-                          Upgrade to Pro
+                          Unlock unlimited scores
                         </Link>
                       </>
                     ) : (
@@ -387,12 +589,12 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                         disabled={busy === 'readiness'}
                       >
                         {busy === 'readiness' ? <Spinner /> : <RefreshCw className="h-4 w-4" />}
-                        Re-run check
+                        Re-score my CV
                       </Button>
                     )}
                     {plan === 'free' && readinessLimitReached ? (
                       <span className="text-xs text-muted-foreground">
-                        Free plan: 3 checks per month. Pro is $9/month, unlimited.
+                        Free plan: 3 scores/month. Pro is $9/month, unlimited.
                       </span>
                     ) : null}
                   </div>
@@ -401,18 +603,18 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
             ) : (
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  See exactly how well your CV matches this job before you hit apply — and get a
-                  shortlist of tasks that each raise your score.
+                  Most rejections start before a human ever sees your CV. Get a 0–100 ATS score for
+                  this job plus a checklist of fixes that move it.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   {readinessLimitReached ? (
                     <>
                       <Button disabled={true}>
                         <Target className="h-4 w-4" />
-                        Run readiness check
+                        Score my CV
                       </Button>
                       <span className="text-sm text-muted-foreground">
-                        Free checks used this month.{' '}
+                        Free scores used this month.{' '}
                         <Link to="/upgrade" className="font-medium text-primary hover:underline">
                           Upgrade for unlimited →
                         </Link>
@@ -421,7 +623,7 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                   ) : (
                     <Button type="button" onClick={handleReadiness} disabled={busy === 'readiness'}>
                       {busy === 'readiness' ? <Spinner /> : <Target className="h-4 w-4" />}
-                      Run readiness check
+                      Score my CV for this job
                     </Button>
                   )}
                 </div>
@@ -443,17 +645,17 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
       </section>
 
       {/* ------------------------------------------------------ apply kit */}
-      <section aria-labelledby="apply-kit-heading">
+      <section id="apply-kit" aria-labelledby="apply-kit-heading" className="scroll-mt-24">
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                Panel 2
+                02 · Apply
               </p>
-              <CardTitle id="apply-kit-heading">1-Click Apply Kit</CardTitle>
+              <CardTitle id="apply-kit-heading">Instant Apply Kit</CardTitle>
               <CardDescription>
-                Tailored answers to the usual ATS questions, grounded in your CV — plus a matching
-                cover letter. Copy and paste straight into the form.
+                Tailored answers to this application&apos;s screening questions plus a matching
+                cover letter — built only from the facts in your CV.
               </CardDescription>
             </div>
             {signedIn && plan === 'free' && usage ? (
@@ -505,29 +707,29 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                  {applyKitLimitReached ? (
+                {applyKitLimitReached ? (
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="text-sm text-muted-foreground">
                       Free plan includes 1 Apply Kit total.{' '}
                       <Link to="/upgrade" className="font-medium text-primary hover:underline">
                         Go Pro for unlimited →
                       </Link>
                     </span>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  Stop retyping the same questions. Generate a tailored set of answers and a cover
-                  letter for this posting in one click.
+                  Stop retyping “Why do you want to work here?” for every job. Open this role&apos;s
+                  kit and paste each answer straight into the form.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   {applyKitLimitReached ? (
                     <>
                       <Button disabled={true}>
                         <ClipboardList className="h-4 w-4" />
-                        Generate Apply Kit
+                        Generate my Apply Kit
                       </Button>
                       <span className="text-sm text-muted-foreground">
                         Your free Apply Kit has been used.{' '}
@@ -539,7 +741,7 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                   ) : (
                     <Button type="button" onClick={handleApplyKit} disabled={busy === 'applyKit'}>
                       {busy === 'applyKit' ? <Spinner /> : <ClipboardList className="h-4 w-4" />}
-                      Generate Apply Kit
+                      Generate my Apply Kit
                     </Button>
                   )}
                 </div>
@@ -561,17 +763,18 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
       </section>
 
       {/* ----------------------------------------- blueprint + contacts */}
-      <section aria-labelledby="blueprint-heading">
+      <section id="blueprint" aria-labelledby="blueprint-heading" className="scroll-mt-24">
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                Panel 3
+                03 · Insider edge
               </p>
-              <CardTitle id="blueprint-heading">Winner Blueprint &amp; Recruiter Contacts</CardTitle>
+              <CardTitle id="blueprint-heading">Winner Blueprint &amp; Recruiter Emails</CardTitle>
               <CardDescription>
-                See what the applicants who win this role look like — and, on Pro, the hiring
-                manager and recruiter emails so you can skip the ATS queue.
+                See the profile that wins this role, the reasons similar applications get rejected —
+                and on Pro, email the hiring team directly with an outreach note written from your
+                CV.
               </CardDescription>
             </div>
             {plan === 'pro' ? <Badge variant="pro">Pro unlocked</Badge> : null}
@@ -663,12 +866,12 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                           Recruiter emails are locked on the Free plan
                         </p>
                         <p className="max-w-sm text-xs text-muted-foreground">
-                          Pro reveals the hiring manager and talent acquisition emails for every
-                          job — clickable mailto links you can copy in one tap.
+                          Pro reveals the hiring manager and recruiter emails for every job — plus
+                          an AI outreach email written from your CV, ready to send.
                         </p>
                         <Link to="/upgrade" className={buttonVariants({ size: 'sm' })}>
                           <Sparkles className="h-3.5 w-3.5" />
-                          Unlock with Pro — $9/month
+                          Unlock Pro — $9/month
                         </Link>
                       </div>
                     </div>
@@ -690,28 +893,83 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                             >
                               {contact.email}
                             </a>
-                            <CopyButton value={contact.email} label="Copy email" />
+                            <CopyButton value={contact.email} label="Copy" />
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleOutreach(contact.email)}
+                              disabled={busy === 'outreach'}
+                            >
+                              {busy === 'outreach' && outreachFor === contact.email ? (
+                                <Spinner />
+                              ) : (
+                                <Send className="h-3.5 w-3.5" />
+                              )}
+                              Write outreach
+                            </Button>
                           </div>
                         </div>
                       ))}
                     </div>
                   ) : (
                     <p className="mt-2 text-sm text-muted-foreground">
-                      No contacts are listed for this job yet.
+                      No verified contact is listed for this role yet — we add them as we find them.
                     </p>
                   )}
+
+                  {outreach ? (
+                    <div className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="flex items-center gap-2 text-sm font-semibold">
+                          <Send className="h-4 w-4 text-indigo-600" />
+                          Outreach email to {outreach.email}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <SourceBadge source={sources.outreach} />
+                          <CopyButton
+                            value={`Subject: ${outreach.subject}\n\n${outreach.body}`}
+                            label="Copy email"
+                          />
+                        </div>
+                      </div>
+                      <p className="mt-3 text-sm font-medium">Subject: {outreach.subject}</p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-foreground/85">
+                        {outreach.body}
+                      </p>
+                      <a
+                        href={`mailto:${outreach.email}?subject=${encodeURIComponent(outreach.subject)}&body=${encodeURIComponent(outreach.body)}`}
+                        className={buttonVariants({ size: 'sm', className: 'mt-3' })}
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        Open in mail app
+                      </a>
+                    </div>
+                  ) : null}
+
+                  {errors.outreach ? (
+                    <Alert tone="error" className="mt-3">
+                      {errors.outreach.message}{' '}
+                      {errors.outreach.limit ? (
+                        <Link to="/upgrade" className="font-medium underline">
+                          Upgrade to Pro
+                        </Link>
+                      ) : null}
+                    </Alert>
+                  ) : null}
                 </div>
               </div>
             ) : (
               <div className="space-y-4">
                 <p className="text-sm text-muted-foreground">
                   Competing blindly is hopeless. See the profile that wins this role, the signals
-                  that stand out, the reasons similar applications get rejected — and who to email.
+                  that stand out, the reasons similar applications get rejected — and (on Pro) who
+                  to email.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <Button type="button" onClick={handleBlueprint} disabled={busy === 'blueprint'}>
                     {busy === 'blueprint' ? <Spinner /> : <Sparkles className="h-4 w-4" />}
-                    Show Winner Blueprint
+                    Reveal the blueprint
                   </Button>
                   {plan === 'free' ? (
                     <span className="text-xs text-muted-foreground">

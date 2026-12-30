@@ -3,6 +3,7 @@ import type {
   ApplyKitResult,
   BlueprintResult,
   Job,
+  OutreachEmail,
   ReadinessResult,
   ReadinessTask,
 } from './types'
@@ -248,3 +249,37 @@ export function buildBlueprint(job: Job): BlueprintResult {
 }
 
 export const FALLBACK_QUESTIONS = QUESTIONS
+
+export function buildOutreach(
+  job: Job,
+  cvText: string,
+  contact: { name: string; title: string },
+): OutreachEmail {
+  const facts = analyzeCv(cvText, job.skills)
+  const top = facts.skillsFound.slice(0, 3)
+  const ev = facts.evidence[0]
+  const firstName = contact.name.split(/\s+/)[0] || 'there'
+  const subject = `Quick note about the ${job.title} role at ${job.company}`
+  const lines = [
+    `Hi ${firstName},`,
+    '',
+    `I just applied for the ${job.title} role at ${job.company} and wanted to introduce myself directly.`,
+    top.length
+      ? `My background covers ${top.join(', ')}, which sits right at the centre of what this role needs.`
+      : 'My CV has the full details of my background.',
+    ev ? `One example from my CV: ${ensureStop(ev)}` : '',
+    '',
+    'I would love the chance to talk about how I can help the team.',
+    '',
+    'Best,',
+    facts.name ?? '',
+    facts.email ?? '',
+  ]
+  return {
+    subject,
+    body: lines
+      .filter((line, i, arr) => !(line === '' && arr[i - 1] === ''))
+      .join('\n')
+      .trim(),
+  }
+}

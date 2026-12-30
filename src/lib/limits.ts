@@ -7,17 +7,18 @@ export const FREE_LIMITS = {
 export const PRO_PRICE_USD = 9
 
 export const PRO_FEATURES = [
-  'Unlimited CV Readiness Checks',
-  'Unlimited 1-Click Apply Kits',
+  'Unlimited CV readiness scores',
+  'Unlimited Apply Kits',
   'Unlimited saved jobs',
   'Full Winner Blueprint',
-  'Recruiter emails unlocked (clickable mailto links)',
+  'Direct recruiter emails (verified contacts)',
+  'AI outreach email writer',
 ] as const
 
 export const FREE_FEATURES = [
-  '3 CV Readiness Checks per month',
+  '3 CV readiness scores per month',
   '1 Apply Kit total',
   'Up to 20 saved jobs',
-  'Winner Blueprint preview',
-  'Recruiter emails locked',
+  'Application tracker',
+  'Winner Blueprint preview — contacts locked',
 ] as const

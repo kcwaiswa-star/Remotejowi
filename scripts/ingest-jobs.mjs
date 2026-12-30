@@ -17,8 +17,8 @@ const DRY_RUN = process.argv.includes('--dry-run')
 const ENRICH = process.argv.includes('--enrich') && Boolean(HUNTER_KEY)
 const HUNTER_MAX = Number(process.env.HUNTER_MAX || 8)
 
-const MAX_ENTRY = Number(process.env.INGEST_MAX_ENTRY || 24)
-const MAX_MID = Number(process.env.INGEST_MAX_MID || 40)
+const MAX_ENTRY = Number(process.env.INGEST_MAX_ENTRY || 45)
+const MAX_MID = Number(process.env.INGEST_MAX_MID || 85)
 
 // ------------------------------------------------------------------ helpers
 const UA = 'RemotejowiBot/1.0 (+https://remotejowi.vercel.app)'
@@ -77,12 +77,12 @@ const SENIOR_RE =
 const ENTRY_RE =
   /\b(junior|jr\.?|entry[- ]level|associate|assistant|coordinator|trainee|graduate|intern|apprentice|new grad|early career)\b/i
 const NON_EN_TITLE_RE =
-  /m\/f\/d|m\/w\/d|m\/f\/x|[äöüßñçêèàâíóú]|\b(für|und|mit|der|die|das|cliente|soporte|analista|gerente|desenvolvedor|gestionnaire|chargé|responsable|stagiaire|empleo|trabajo|júnior|pleno|ansprechpartner)\b/i
+  /m\/f\/d|m\/w\/d|m\/f\/x|desarrollador|exámenes|[äöüßñçèàâíóú]|\b(für|und|mit|der|die|das|cliente|soporte|analista|gerente|desenvolvedor|gestionnaire|chargé|responsable|stagiaire|empleo|trabajo|júnior|pleno|ansprechpartner)\b/i
 
 const ALLOW_TITLE_RE =
   /(developer|engineer|software|frontend|front end|backend|back end|full[- ]stack|devops|cloud|data|analyst|analytics|business intelligence|\bqa\b|quality assurance|tester|test engineer|designer|\bux\b|\bui\b|product|marketing|content|writer|copywriter|editor|social media|\bseo\b|community|customer|support|operations|\bops\b|administrative|assistant|coordinator|recruiter|talent|people ops|human resources|\bhr\b|onboarding|billing|bookkeep|finance|sales development|\bsdr\b|business development|account manager|project manager|program manager|virtual assistant|scheduler|sourcing|procurement|logistics|technical support|success manager|moderator|trust and safety|operations associate|data entry)/i
 const REJECT_TITLE_RE =
-  /(healthcare|nurse|clinical|therapist|physician|dentist|medical|patient|pharmac|interpreter|translator|attorney|lawyer|legal|counsel|paralegal|real estate|insurance|actuar|underwriter|teacher|tutor|professor|construction|estimator|driver|warehouse|electrician|plumber|mechanic|chef|housekeep|caregiver|nanny|babysitter|security guard|physio|veterin|radiolog|surgeon|psycholog|psychiatr|counselor|social work|dispensary|cleaner|barista|counsel|recruiter of|[ck]orean|japanese speaking|german speaking)/i
+  /(linguist|translation|translator|localization|localisation|healthcare|nurse|clinical|therapist|physician|dentist|medical|patient|pharmac|interpreter|translator|attorney|lawyer|legal|counsel|paralegal|real estate|insurance|actuar|underwriter|teacher|tutor|professor|construction|estimator|driver|warehouse|electrician|plumber|mechanic|chef|housekeep|caregiver|nanny|babysitter|security guard|physio|veterin|radiolog|surgeon|psycholog|psychiatr|counselor|social work|dispensary|cleaner|barista|counsel|recruiter of|[ck]orean|japanese speaking|german speaking)/i
 
 function classifyLevel(title, levelHints = '') {
   const t = String(title || '')
@@ -170,6 +170,24 @@ function extractCompanyUrl(html) {
     /<strong>\s*URL:\s*<\/strong>\s*<a[^>]+href=["']([^"']+)["']/i,
   )
   return m ? m[1] : null
+}
+
+const AFRICA_RE =
+  /(africa|algeria|angola|benin|botswana|burkina|burundi|cabo verde|cameroon|central african|chad|comoros|congo|djibouti|egypt|equatorial guinea|eritrea|eswatini|ethiopia|gabon|gambia|ghana|guinea|ivory coast|kenya|lesotho|liberia|libya|madagascar|malawi|mali|mauritania|mauritius|morocco|mozambique|namibia|niger|nigeria|rwanda|senegal|seychelles|sierra leone|somalia|south africa|south sudan|sudan|tanzania|togo|tunisia|uganda|zambia|zimbabwe)/i
+const EMERGING_RE =
+  /(asia|apac|asia[- ]pacific|india|pakistan|bangladesh|philippines|indonesia|vietnam|thailand|malaysia|sri lanka|nepal|latam|latin america|south america|central america|brazil|mexico|argentina|colombia|chile|peru|ecuador|uruguay|paraguay|bolivia|venezuela|panama|costa rica|honduras|guatemala|el salvador|nicaragua|dominican republic|emea|middle east|mena|global south)/i
+const RESTRICTED_RE =
+  /(united states|u\.?s\.?a?\b|\bus\b|\busa\b|north america|canada|europe|\beu\b|european union|united kingdom|\buk\b|germany|france|spain|italy|netherlands|poland|portugal|ireland|sweden|switzerland|austria|belgium|denmark|finland|norway|australia|new zealand|japan|singapore)/i
+const GLOBAL_RE = /(anywhere|worldwide|global|everywhere|work from anywhere|international)/i
+
+/** Where a listing is open: worldwide, emerging markets/regions, or restricted (US/EU etc.). */
+function locationScope(raw) {
+  const s = String(raw || '').toLowerCase()
+  if (!s) return 'unknown'
+  if (GLOBAL_RE.test(s)) return 'worldwide'
+  if (AFRICA_RE.test(s) || EMERGING_RE.test(s)) return 'emerging'
+  if (RESTRICTED_RE.test(s)) return 'restricted'
+  return 'unknown'
 }
 
 function cleanCompany(s) {
@@ -286,6 +304,8 @@ const SOURCE_LABELS = {
   jobicy: 'Jobicy',
   workingnomads: 'Working Nomads',
   remotive: 'Remotive',
+  truly: 'Truly Remote Work',
+  remote4africa: 'Remote4Africa',
 }
 
 async function fetchWWR() {
@@ -342,7 +362,7 @@ async function fetchWWR() {
 async function fetchHimalayas() {
   const jobs = []
   let cursor = null
-  for (let page = 0; page < 14; page++) {
+  for (let page = 0; page < 26; page++) {
     const url = `https://himalayas.app/jobs/api?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`
     let data
     try {
@@ -453,12 +473,184 @@ async function fetchRemotive() {
   }))
 }
 
+// Truly Remote Work: RSS lists worldwide roles; each listing page carries a
+// schema.org JobPosting record with description, salary and company domain.
+async function fetchTruly() {
+  const xml = await fetchText('https://trulyremotework.com/rss.xml')
+  const items = xml.match(/<item>[\s\S]*?<\/item>/g) || []
+  const candidates = []
+  for (const item of items) {
+    const get = (tag) => {
+      const m = item.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'))
+      return m ? m[1].replace(/^<!\[CDATA\[/, '').replace(/\]\]>$/, '').trim() : ''
+    }
+    const rawTitle = decodeEntities(get('title'))
+    const idx = rawTitle.lastIndexOf(' at ')
+    const title = idx > 0 ? rawTitle.slice(0, idx) : rawTitle
+    const company = idx > 0 ? rawTitle.slice(idx + 4) : 'Unknown company'
+    const category = get('category')
+    const url = get('link')
+    const level = classifyLevel(title)
+    if (!level || !isRelevant(title, category)) continue
+    candidates.push({ title, company, category, url, level, pubDate: get('pubDate') })
+  }
+
+  const jobs = []
+  for (const c of candidates) {
+    try {
+      const html = await fetchText(c.url)
+      const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+      let posting = null
+      for (const b of blocks) {
+        try {
+          const d = JSON.parse(b[1])
+          if (d && d['@type'] === 'JobPosting') posting = d
+        } catch {}
+      }
+      if (!posting) continue
+      const companyName = posting.hiringOrganization?.name || c.company
+      const sameAs = posting.hiringOrganization?.sameAs || null
+      const countries = posting.applicantLocationRequirements || []
+      const worldwide = countries.length >= 120 || countries.length === 0
+      const salary = posting.baseSalary?.value
+      const applyMatch = html.match(/<a[^>]+href="([^"]+)"[^>]*data-event="apply_click"/i)
+      jobs.push({
+        sourceKey: 'truly',
+        url: applyMatch ? applyMatch[1] : c.url,
+        externalId: c.url,
+        title: c.title,
+        company: cleanCompany(companyName),
+        rawLocation: worldwide ? 'Worldwide' : 'Africa',
+        scope: worldwide ? 'worldwide' : 'emerging',
+        levelHints: c.level === 'entry' ? 'entry' : '',
+        salaryText: salary?.minValue || salary?.maxValue
+          ? formatSalary(salary.minValue, salary.maxValue, String(salary.unitText || 'YEAR').toLowerCase())
+          : null,
+        employmentType: cleanType(posting.employmentType),
+        postedAt: posting.datePosted || c.pubDate,
+        html: posting.description || '',
+        tags: [c.category, posting.occupationalCategory].filter(Boolean),
+        companyUrlRaw: sameAs,
+      })
+    } catch (err) {
+      console.warn(`[truly] skipped ${c.title}: ${err.message}`)
+    }
+    await new Promise((r) => setTimeout(r, 120))
+  }
+  return jobs
+}
+
+function extractExternalApplyUrl(html, selfHost) {
+  const urls = [...String(html).matchAll(/href="(https?:\/\/[^"]+)"/g)].map((m) => decodeEntities(m[1]))
+  const skip = /(remote4africa\.com|cvhack\.com|facebook\.com|linkedin\.com|twitter\.com|x\.com|instagram\.com|youtube\.com|google\.com|cloudflare|cdn\.)/i
+  const priority = /(\/apply|apply\.|greenhouse|lever\.co|ashbyhq|workable|bamboohr|breezy|smartrecruiters|jobs\.|careers|recruit)/i
+  return urls.find((u) => !skip.test(u) && !u.includes(selfHost) && priority.test(u)) ||
+    urls.find((u) => !skip.test(u) && !u.includes(selfHost)) || null
+}
+
+// Remote4Africa lists roles open to African candidates (and "Anywhere in the
+// World"). Entry-level listing has its own paginated page.
+async function fetchRemote4Africa() {
+  const feeds = [
+    { url: 'https://remote4africa.com/entry-level-remote-jobs', pages: 6, hint: 'entry' },
+    { url: 'https://remote4africa.com/jobs', pages: 3, hint: '' },
+  ]
+  const seen = new Set()
+  const rows = []
+  for (const feed of feeds) {
+    for (let page = 1; page <= feed.pages; page++) {
+      let html
+      try {
+        html = await fetchText(`${feed.url}?page=${page}`)
+      } catch (err) {
+        console.warn(`[r4a] page ${page} skipped: ${err.message}`)
+        break
+      }
+      const anchors = [...html.matchAll(/<a class="job-row__title" href="([^"]+)">([\s\S]*?)<\/a>/g)]
+      if (!anchors.length) break
+      for (const m of anchors) {
+        const link = m[1]
+        if (seen.has(link)) continue
+        seen.add(link)
+        const title = htmlToText(m[2]).replace(/\s+/g, ' ').trim()
+        const pre = html.slice(Math.max(0, m.index - 700), m.index)
+        const cm = [...pre.matchAll(/job-row__company">([\s\S]*?)<\/p>/g)]
+        const company = cm.length ? htmlToText(cm[cm.length - 1][1]).trim() : 'Unknown company'
+        const post = html.slice(m.index + m[0].length, m.index + m[0].length + 900)
+        const pills = Object.fromEntries(
+          [...post.matchAll(/job-pill--([a-z]+)[^>]*>([\s\S]*?)<\/span>/g)].map((p) => [p[1], htmlToText(p[2]).trim()]),
+        )
+        const level = classifyLevel(title, feed.hint)
+        if (!level || !isRelevant(title, pills.grey || '')) continue
+        rows.push({
+          title,
+          company,
+          link: `https://remote4africa.com${link}`,
+          level,
+          locationPill: pills.grey || '',
+          employmentType: cleanType(pills.grey),
+        })
+      }
+      await new Promise((r) => setTimeout(r, 200))
+    }
+  }
+
+  // Cap detail fetches (each page is ~250 KB); entry roles first.
+  rows.sort((a, b) => (a.level === 'entry' ? 0 : 1) - (b.level === 'entry' ? 0 : 1))
+  const jobs = []
+  for (const row of rows.slice(0, 55)) {
+    try {
+      const html = await fetchText(row.link)
+      const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+      let posting = null
+      for (const b of blocks) {
+        try {
+          const d = JSON.parse(b[1])
+          if (d && d['@type'] === 'JobPosting') posting = d
+        } catch {}
+      }
+      if (!posting) continue
+      const countries = (posting.applicantLocationRequirements || [])
+        .map((c) => c.name || '')
+        .filter(Boolean)
+      const worldwide = countries.length >= 120 || row.locationPill === 'Anywhere in the World'
+      const salary = posting.baseSalary?.value
+      const companyName = posting.hiringOrganization?.name || row.company
+      const sameAs = posting.hiringOrganization?.sameAs || null
+      jobs.push({
+        sourceKey: 'remote4africa',
+        url: extractExternalApplyUrl(html, 'remote4africa.com') || row.link,
+        externalId: row.link,
+        title: posting.title || row.title,
+        company: cleanCompany(companyName),
+        rawLocation: worldwide ? 'Worldwide' : 'Africa',
+        scope: worldwide ? 'worldwide' : 'emerging',
+        levelHints: row.level === 'entry' ? 'entry' : '',
+        salaryText: salary?.minValue || salary?.maxValue
+          ? formatSalary(salary.minValue, salary.maxValue, String(salary.unitText || 'YEAR').toLowerCase())
+          : null,
+        employmentType: cleanType(posting.employmentType || row.employmentType),
+        postedAt: posting.datePosted,
+        html: posting.description || '',
+        tags: [posting.occupationalCategory].filter(Boolean),
+        companyUrlRaw: sameAs,
+      })
+    } catch (err) {
+      console.warn(`[r4a] skipped ${row.title}: ${err.message}`)
+    }
+    await new Promise((r) => setTimeout(r, 120))
+  }
+  return jobs
+}
+
 // ------------------------------------------------------------- normalizing
 function normalize(raw) {
   const level = classifyLevel(raw.title, raw.levelHints)
   if (!level) return null
   const categoryText = (raw.tags || []).join(' ')
   if (!isRelevant(raw.title, categoryText)) return null
+  const scope = raw.scope || locationScope(raw.rawLocation || '')
+  if (scope !== 'worldwide' && scope !== 'emerging') return null
   // Some feeds (e.g. We Work Remotely RSS) publish HTML-escaped descriptions.
   const html = decodeEntities(raw.html || '')
   let text = htmlToText(html)
@@ -489,6 +681,7 @@ function normalize(raw) {
     skills,
     apply_url: raw.url ? decodeEntities(raw.url) : null,
     source: SOURCE_LABELS[raw.sourceKey] || raw.sourceKey,
+    location_scope: scope,
     _companyUrl: companyUrl,
     _postedAt: isoDate(raw.postedAt) || '',
   }
@@ -646,6 +839,8 @@ async function main() {
     ['jobicy', fetchJobicy],
     ['workingnomads', fetchWorkingNomads],
     ['remotive', fetchRemotive],
+    ['truly', fetchTruly],
+    ['remote4africa', fetchRemote4Africa],
   ]
 
   const normalized = []
@@ -688,11 +883,12 @@ async function main() {
     recruiter_contacts: existingContacts.get(j.id) || [],
     apply_url: j.apply_url,
     source: j.source,
+    location_scope: j.location_scope,
   }))
 
   if (DRY_RUN) {
     for (const r of rows) {
-      console.log(`${r.level.padEnd(5)} | ${r.source.padEnd(17)} | ${r.title.slice(0, 55).padEnd(55)} | ${r.company.slice(0, 22)} | ${r.apply_url ? 'link' : '-'} | contacts:${r.recruiter_contacts.length}`)
+      console.log(`${r.level.padEnd(5)} | ${String(r.location_scope).padEnd(10)} | ${r.source.padEnd(17)} | ${r.title.slice(0, 52).padEnd(52)} | ${r.company.slice(0, 20)} | contacts:${r.recruiter_contacts.length}`)
     }
     return
   }

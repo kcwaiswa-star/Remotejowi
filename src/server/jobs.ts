@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { buildReadiness } from '../lib/features'
 import { FREE_LIMITS } from '../lib/limits'
 import { loadSession } from '../lib/session.server'
 import { getSupabaseServerClient, isSupabaseConfigured } from '../lib/supabase.server'
@@ -13,9 +14,10 @@ import {
 import { fail } from './helpers'
 
 export const listJobsFn = createServerFn({ method: 'GET' })
-  .validator((data: { q?: string; level?: string } | undefined) => ({
+  .validator((data: { q?: string; level?: string; worldwide?: boolean } | undefined) => ({
     q: String(data?.q ?? '').trim().toLowerCase(),
     level: data?.level === 'entry' || data?.level === 'mid' ? (data.level as JobLevel) : null,
+    worldwide: data?.worldwide === true,
   }))
   .handler(async ({ data }) => {
     if (!isSupabaseConfigured()) {
@@ -37,6 +39,7 @@ export const listJobsFn = createServerFn({ method: 'GET' })
     }
     let jobs = (rows ?? []).map((r) => mapJobRow(r as Record<string, unknown>))
     if (data.level) jobs = jobs.filter((j) => j.level === data.level)
+    if (data.worldwide) jobs = jobs.filter((j) => j.locationScope === 'worldwide')
     if (data.q) {
       const q = data.q
       jobs = jobs.filter((j) =>
@@ -46,7 +49,13 @@ export const listJobsFn = createServerFn({ method: 'GET' })
           .includes(q),
       )
     }
-    return { ok: true as const, jobs }
+    const session = await loadSession()
+    const cvText = session.user ? (session.profile?.cvText ?? '') : ''
+    const scored =
+      cvText.trim().length >= 40
+        ? jobs.map((job) => ({ ...job, matchScore: buildReadiness(job, cvText).score }))
+        : jobs.map((job) => ({ ...job, matchScore: null as number | null }))
+    return { ok: true as const, jobs: scored }
   })
 
 export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
@@ -70,6 +79,8 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
         blueprint: null,
         usage: null,
         cvReady: false,
+        matchScore: null,
+        application: null,
       }
     }
 
@@ -82,6 +93,7 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
       readinessCountRes,
       applyKitCountRes,
       savedCountRes,
+      applicationRes,
     ] = await Promise.all([
       supabase
         .from('saved_jobs')
@@ -126,6 +138,12 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
         .from('saved_jobs')
         .select('user_id', { count: 'exact', head: true })
         .eq('user_id', userId),
+      supabase
+        .from('applications')
+        .select('status, note')
+        .eq('user_id', userId)
+        .eq('job_id', job.id)
+        .maybeSingle(),
     ])
 
     const isPro = session.plan === 'pro'
@@ -163,6 +181,16 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
         savedLimit: isPro ? null : FREE_LIMITS.savedJobs,
       },
       cvReady: Boolean(session.profile?.cvText && session.profile.cvText.trim().length >= 40),
+      matchScore:
+        session.profile?.cvText && session.profile.cvText.trim().length >= 40
+          ? buildReadiness(job, session.profile.cvText).score
+          : null,
+      application: applicationRes.data
+        ? {
+            status: applicationRes.data.status,
+            note: applicationRes.data.note ?? null,
+          }
+        : null,
     }
   })
 
