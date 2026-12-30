@@ -71,9 +71,9 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
   const [cvReady, setCvReady] = React.useState(data.cvReady)
   const [busy, setBusy] = React.useState<null | 'save' | 'readiness' | 'applyKit' | 'blueprint'>(null)
   const [sources, setSources] = React.useState<{
-    readiness?: 'openai' | 'fallback'
-    applyKit?: 'openai' | 'fallback'
-    blueprint?: 'openai' | 'fallback'
+    readiness?: 'ai' | 'fallback'
+    applyKit?: 'ai' | 'fallback'
+    blueprint?: 'ai' | 'fallback'
   }>({})
   const [errors, setErrors] = React.useState<{
     save: PanelError

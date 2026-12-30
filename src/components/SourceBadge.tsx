@@ -1,9 +1,9 @@
 import { Sparkles } from 'lucide-react'
 import { Badge } from './ui/badge'
 
-export function SourceBadge({ source }: { source?: 'openai' | 'fallback' | null }) {
+export function SourceBadge({ source }: { source?: 'ai' | 'openai' | 'fallback' | null }) {
   if (!source) return null
-  if (source === 'openai') {
+  if (source === 'ai' || source === 'openai') {
     return (
       <Badge variant="secondary">
         <Sparkles className="h-3 w-3" />

@@ -52,6 +52,8 @@ export function mapJobRow(row: Record<string, unknown>): Job {
     requirements: toStringArray(row.requirements),
     skills: toStringArray(row.skills),
     recruiterContacts: toContacts(row.recruiter_contacts),
+    applyUrl: typeof row.apply_url === 'string' && row.apply_url ? row.apply_url : null,
+    source: typeof row.source === 'string' && row.source ? row.source : null,
   }
 }
 

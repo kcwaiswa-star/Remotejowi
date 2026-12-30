@@ -8,43 +8,105 @@ import type {
   ReadinessTask,
 } from './types'
 
-type Source = 'openai' | 'fallback'
+type Source = 'ai' | 'fallback'
 
-const MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini'
+type Provider = {
+  baseUrl: string
+  apiKey: string
+  model: string
+  label: string
+}
+
+function getProvider(): Provider | null {
+  const explicitBase = (process.env.AI_BASE_URL || '').trim().replace(/\/+$/, '')
+  const explicitModel = (process.env.AI_MODEL || '').trim()
+
+  const openaiKey = (process.env.OPENAI_API_KEY || '').trim()
+  if (openaiKey) {
+    return {
+      baseUrl: explicitBase || 'https://api.openai.com/v1',
+      apiKey: openaiKey,
+      model: explicitModel || process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini',
+      label: 'openai',
+    }
+  }
+
+  const deepinfraKey = (process.env.DEEPINFRA_API_KEY || '').trim()
+  if (deepinfraKey) {
+    return {
+      baseUrl: explicitBase || 'https://api.deepinfra.com/v1/openai',
+      apiKey: deepinfraKey,
+      model: explicitModel || 'openai/gpt-oss-120b',
+      label: 'deepinfra',
+    }
+  }
+
+  return null
+}
+
+async function requestJson<T>(
+  provider: Provider,
+  system: string,
+  user: string,
+  useJsonMode: boolean,
+): Promise<{ ok: true; value: T } | { ok: false; status: number; detail: string }> {
+  const body: Record<string, unknown> = {
+    model: provider.model,
+    temperature: 0.3,
+    max_tokens: 3000,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+  }
+  if (useJsonMode) body.response_format = { type: 'json_object' }
+  // gpt-oss models accept reasoning effort; "low" keeps short structured tasks
+  // fast and cheap.
+  if (/gpt-oss/i.test(provider.model)) body.reasoning_effort = 'low'
+
+  const res = await fetch(`${provider.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${provider.apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(60_000),
+  })
+
+  if (!res.ok) {
+    const detail = (await res.text()).slice(0, 400)
+    return { ok: false, status: res.status, detail }
+  }
+
+  const json = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>
+  }
+  const content = json.choices?.[0]?.message?.content
+  if (!content) return { ok: false, status: 200, detail: 'empty completion' }
+  try {
+    return { ok: true, value: JSON.parse(content) as T }
+  } catch (err) {
+    return { ok: false, status: 200, detail: `invalid JSON: ${String(err)}` }
+  }
+}
 
 async function chatJson<T>(system: string, user: string): Promise<T | null> {
-  const key = process.env.OPENAI_API_KEY
-  if (!key) return null
+  const provider = getProvider()
+  if (!provider) return null
   try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${key}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.3,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-      }),
-      signal: AbortSignal.timeout(45_000),
-    })
-    if (!res.ok) {
-      console.error('OpenAI error', res.status, (await res.text()).slice(0, 400))
-      return null
+    const first = await requestJson<T>(provider, system, user, true)
+    if (first.ok) return first.value
+    console.error(`${provider.label} request failed:`, first.status, first.detail)
+    // Some OpenAI-compatible models reject response_format; retry without it.
+    if (first.status === 400 || first.status === 422) {
+      const second = await requestJson<T>(provider, system, user, false)
+      if (second.ok) return second.value
+      console.error(`${provider.label} retry failed:`, second.status, second.detail)
     }
-    const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
-    }
-    const content = json.choices?.[0]?.message?.content
-    if (!content) return null
-    return JSON.parse(content) as T
+    return null
   } catch (err) {
-    console.error('OpenAI request failed:', err)
+    console.error(`${provider.label} request failed:`, err)
     return null
   }
 }
@@ -71,8 +133,8 @@ function cvContext(cvText: string): string {
   return cvText.slice(0, 7000)
 }
 
-export function hasOpenAI(): boolean {
-  return Boolean(process.env.OPENAI_API_KEY)
+export function hasAI(): boolean {
+  return getProvider() !== null
 }
 
 function clampScore(value: unknown, fallback: number): number {
@@ -168,7 +230,7 @@ Rules:
     tasks,
     missingKeywords: missing.length ? missing : fallback.missingKeywords,
   }
-  return { result, source: 'openai' }
+  return { result, source: 'ai' }
 }
 
 export async function generateApplyKit(
@@ -217,7 +279,7 @@ Rules:
       ? (ai.coverLetter as string).trim()
       : fallback.coverLetter
 
-  return { result: { answers, coverLetter }, source: 'openai' }
+  return { result: { answers, coverLetter }, source: 'ai' }
 }
 
 export async function generateBlueprint(
@@ -255,5 +317,5 @@ Do not invent salary or company facts. Never include email addresses.`,
       ? stringArray(ai.rejectionReasons).slice(0, 6)
       : fallback.rejectionReasons,
   }
-  return { result, source: 'openai' }
+  return { result, source: 'ai' }
 }

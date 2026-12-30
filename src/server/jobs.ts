@@ -1,5 +1,4 @@
 import { createServerFn } from '@tanstack/react-start'
-import { staticJob, staticJobs } from '../lib/job-data'
 import { FREE_LIMITS } from '../lib/limits'
 import { loadSession } from '../lib/session.server'
 import { getSupabaseServerClient, isSupabaseConfigured } from '../lib/supabase.server'
@@ -20,20 +19,12 @@ export const listJobsFn = createServerFn({ method: 'GET' })
   }))
   .handler(async ({ data }) => {
     if (!isSupabaseConfigured()) {
-      // Read-only preview: serve the bundled seed catalogue so the job board
-      // still works before Supabase env vars are added.
-      let jobs = staticJobs()
-      if (data.level) jobs = jobs.filter((j) => j.level === data.level)
-      if (data.q) {
-        const q = data.q
-        jobs = jobs.filter((j) =>
-          [j.title, j.company, j.location, j.description, ...j.skills]
-            .join(' ')
-            .toLowerCase()
-            .includes(q),
-        )
+      return {
+        ok: false as const,
+        code: 'ERROR' as const,
+        message: 'Supabase is not configured.',
+        jobs: [] as Job[],
       }
-      return { ok: true as const, jobs }
     }
     const supabase = getSupabaseServerClient()
     const { data: rows, error } = await supabase
@@ -61,22 +52,7 @@ export const listJobsFn = createServerFn({ method: 'GET' })
 export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
   .validator((data: { jobId: string }) => ({ jobId: String(data?.jobId ?? '') }))
   .handler(async ({ data }) => {
-    if (!isSupabaseConfigured()) {
-      const job = staticJob(data.jobId)
-      if (!job) return fail('NOT_FOUND', 'That job could not be found.')
-      return {
-        ok: true as const,
-        job,
-        signedIn: false as const,
-        plan: 'free' as const,
-        saved: false,
-        readiness: null,
-        applyKit: null,
-        blueprint: null,
-        usage: null,
-        cvReady: false,
-      }
-    }
+    if (!isSupabaseConfigured()) return fail('ERROR', 'Supabase is not configured.')
     const supabase = getSupabaseServerClient()
     const job = await fetchJobById(supabase, data.jobId)
     if (!job) return fail('NOT_FOUND', 'That job could not be found.')

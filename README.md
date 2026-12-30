@@ -17,7 +17,7 @@ and reach recruiters directly instead of disappearing into an ATS black hole.
 
 - **TanStack Start** (React 19, SSR, server functions) + Vite 8
 - **Supabase** — Auth (email/password + Google OAuth) and Postgres storage with Row Level Security
-- **OpenAI** — optional; every AI feature has a deterministic fallback so the app works without a key
+- **AI** — any OpenAI-compatible provider (DeepInfra `openai/gpt-oss-120b` by default; OpenAI also supported). Every AI feature has a deterministic fallback so the app works without a key
 - **Tailwind CSS v4** + shadcn-style components
 - **Nitro** server preset → deploys to **Vercel** (Cloudflare Workers also supported by Nitro)
 - CV parsing via `unpdf` (PDF text extraction on the server)
@@ -65,8 +65,12 @@ npm run dev               # http://localhost:3000
 | --- | --- | --- |
 | `SUPABASE_URL` | yes | Supabase project URL |
 | `SUPABASE_ANON_KEY` | yes | Supabase anon/public key |
-| `OPENAI_API_KEY` | no | Enables AI-assisted readiness / Apply Kit / blueprint. Without it, deterministic generators are used |
+| `DEEPINFRA_API_KEY` | no | Enables AI-assisted panels via DeepInfra (model `openai/gpt-oss-120b` by default) |
+| `AI_MODEL` | no | Model override for the OpenAI-compatible endpoint |
+| `AI_BASE_URL` | no | OpenAI-compatible base URL override (defaults: DeepInfra or OpenAI) |
+| `OPENAI_API_KEY` | no | Alternative provider (takes priority when set) |
 | `OPENAI_MODEL` | no | Defaults to `gpt-4o-mini` |
+| `HUNTER_API_KEY` | no | Used only by the job ingestion script (`--enrich`) to add recruiter emails |
 
 If Supabase env vars are missing the app still boots (pages render), but auth and the job list show
 a "Supabase is not configured" notice.
@@ -74,12 +78,16 @@ a "Supabase is not configured" notice.
 ### Supabase project setup
 
 1. Create a project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run the migrations in order:
-   - Easiest: paste **`supabase/setup.sql`** (schema + seed in one file) and click Run.
-   - Or run `supabase/migrations/0001_schema.sql` then `supabase/migrations/0002_seed_jobs.sql`.
-   (Or use the Supabase CLI: `supabase db push`.)
+2. In **SQL Editor**, paste **`supabase/setup.sql`** (all tables, RLS, triggers and RPCs) and click Run.
+   (Or run `supabase/migrations/0001_schema.sql` then `0003_job_links.sql`.)
    If an older prototype left a `public.jobs` table with a different shape, the migration renames it to
    `jobs_legacy_stub` instead of dropping it.
+3. Populate the board with **real, live listings**:
+   ```bash
+   npm run ingest:jobs              # fetch + sync from 6 public job feeds
+   npm run ingest:jobs -- --dry-run # inspect what would be imported
+   npm run ingest:jobs -- --enrich  # also look up recruiter emails via Hunter (credit-limited)
+   ```
 3. Copy **Project Settings → API → Project URL** and **anon public key** into `.env`.
 4. **Authentication → URL Configuration**:
    - Site URL: `http://localhost:3000`
@@ -131,18 +139,33 @@ provider is wired and no card is collected.** Before taking real payments, repla
 `upgradeToProFn` handler in `src/server/billing.ts` with a checkout session from Stripe/Paddle and
 flip the plan from your webhook instead.
 
-### Seed data note
+### Real job listings
 
-The 13 job listings are curated demo data (fictional companies and contact emails) used to
-exercise the full flow. Replace `src/data/jobs.json` / the `jobs` table with real listings (or an
-ingestion job) before launch.
+The board is populated from live public feeds by `scripts/ingest-jobs.mjs`:
+
+- **We Work Remotely** RSS (customer support, design, programming, all-other)
+- **Himalayas** API, **RemoteOK** API, **Jobicy** API, **Working Nomads** API, **Remotive** API
+
+The script filters for entry/mid-level relevance, removes senior roles and non-target verticals,
+normalises locations/salaries, extracts responsibilities/requirements/skills, stores the original
+posting URL (`apply_url`) and source, and upserts into `jobs`. Jobs no longer present in the
+fetched selection are removed. Re-run it on a schedule (e.g. GitHub Actions/Cron) to keep the
+board fresh.
+
+**Recruiter emails** come only from the database (`jobs.recruiter_contacts`). With `--enrich`,
+the script uses the Hunter.io API against company domains found in job posts (up to
+`HUNTER_MAX` per run) and stores the best matching personal contacts. Jobs without enrichment
+simply show “No contacts are listed for this job yet.” The model never generates email addresses.
 
 ## How the AI and fallbacks work
 
 All three generators live in `src/lib/ai.server.ts` and `src/lib/features.ts`.
 
-- If `OPENAI_API_KEY` is set, the server asks OpenAI for strict JSON (temperature 0.3, JSON
-  response format) using the job details + the candidate's CV.
+- Provider order: `OPENAI_API_KEY` if set, otherwise `DEEPINFRA_API_KEY` (default model
+  `openai/gpt-oss-120b`, `reasoning_effort: low`), or `AI_BASE_URL`/`AI_MODEL` overrides. The
+  server asks for strict JSON (temperature 0.3), validates every field, and retries without
+  `response_format` if a provider rejects it. Job facts are supplied in the prompt, so the model
+  does not rely on training data for company/role facts.
 - If the key is missing, the request fails, or the response is malformed, the deterministic
   generator is used and the response is tagged `source: 'fallback'` (shown as "Deterministic mode"
   in the UI).
@@ -180,9 +203,9 @@ src/
     limits.ts           free-tier limits and pricing constants
     types.ts            shared types
   components/           Navbar, JobCard, ScoreRing, JobWorkspace, PricingCards, ui/*
-  data/jobs.json        seed job catalogue
-supabase/migrations/    SQL schema + seed
-scripts/gen-seed.mjs    regenerates 0002_seed_jobs.sql from jobs.json
+supabase/migrations/    SQL schema (0001, 0003)
+supabase/setup.sql      one-paste schema
+scripts/ingest-jobs.mjs real-job feed ingestion (+ optional Hunter enrichment)
 ```
 
 ## Security model

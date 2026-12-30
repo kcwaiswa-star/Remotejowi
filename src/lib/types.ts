@@ -22,6 +22,8 @@ export type Job = {
   requirements: string[]
   skills: string[]
   recruiterContacts: RecruiterContact[]
+  applyUrl: string | null
+  source: string | null
 }
 
 export type ReadinessTask = {

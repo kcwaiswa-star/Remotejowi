@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { ArrowLeft, Building2, Clock, DollarSign, MapPin } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Building2, Clock, DollarSign, MapPin } from 'lucide-react'
 import { JobWorkspace } from '../components/JobWorkspace'
 import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
@@ -87,6 +87,22 @@ function JobPage() {
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             {job.companyAbout}
           </p>
+        ) : null}
+        {job.applyUrl ? (
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <a
+              href={job.applyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ size: 'lg' })}
+            >
+              Open original posting
+              <ArrowUpRight className="h-4 w-4" />
+            </a>
+            {job.source ? (
+              <span className="text-xs text-muted-foreground">Live listing via {job.source}</span>
+            ) : null}
+          </div>
         ) : null}
       </header>
 

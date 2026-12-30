@@ -56,6 +56,8 @@ create table if not exists public.jobs (
   requirements jsonb not null default '[]'::jsonb,
   skills jsonb not null default '[]'::jsonb,
   recruiter_contacts jsonb not null default '[]'::jsonb,
+  apply_url text,
+  source text,
   created_at timestamptz not null default now()
 );
 

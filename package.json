@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "start": "node .output/server/index.mjs",
     "typecheck": "tsc --noEmit",
-    "db:migrate": "node scripts/apply-migration.mjs"
+    "ingest:jobs": "node --env-file-if-exists=.env scripts/ingest-jobs.mjs"
   },
   "keywords": [
     "remote-jobs",
