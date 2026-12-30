@@ -461,7 +461,9 @@ function normalize(raw) {
   if (!isRelevant(raw.title, categoryText)) return null
   // Some feeds (e.g. We Work Remotely RSS) publish HTML-escaped descriptions.
   const html = decodeEntities(raw.html || '')
-  const text = htmlToText(html)
+  let text = htmlToText(html)
+  // We Work Remotely prepends "Headquarters: … URL: …" metadata to descriptions.
+  text = text.replace(/^Headquarters:[\s\S]{0,220}?URL:\s*\S+\s*/i, '').trim()
   if (text.length < 80) return null
   if (mentionsTooMuchExperience(text.slice(0, 1800))) return null
 
@@ -485,7 +487,7 @@ function normalize(raw) {
     responsibilities,
     requirements,
     skills,
-    apply_url: raw.url || null,
+    apply_url: raw.url ? decodeEntities(raw.url) : null,
     source: SOURCE_LABELS[raw.sourceKey] || raw.sourceKey,
     _companyUrl: companyUrl,
     _postedAt: isoDate(raw.postedAt) || '',
