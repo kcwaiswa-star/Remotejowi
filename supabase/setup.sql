@@ -122,6 +122,10 @@ grant select, insert, update, delete on public.readiness_checks to authenticated
 grant select, insert, update, delete on public.apply_kits to authenticated;
 grant select, insert, update, delete on public.winner_blueprints to authenticated;
 
+-- Server-side maintenance (scripts, admin tasks) connects with the service role.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+
 -- --------------------------------------------------------------------- RLS
 alter table public.profiles enable row level security;
 alter table public.subscriptions enable row level security;

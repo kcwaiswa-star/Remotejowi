@@ -75,9 +75,11 @@ a "Supabase is not configured" notice.
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. In **SQL Editor**, run the migrations in order:
-   - `supabase/migrations/0001_schema.sql` — tables, RLS policies, new-user trigger, `activate_pro()` RPC
-   - `supabase/migrations/0002_seed_jobs.sql` — the 13 seed job listings
+   - Easiest: paste **`supabase/setup.sql`** (schema + seed in one file) and click Run.
+   - Or run `supabase/migrations/0001_schema.sql` then `supabase/migrations/0002_seed_jobs.sql`.
    (Or use the Supabase CLI: `supabase db push`.)
+   If an older prototype left a `public.jobs` table with a different shape, the migration renames it to
+   `jobs_legacy_stub` instead of dropping it.
 3. Copy **Project Settings → API → Project URL** and **anon public key** into `.env`.
 4. **Authentication → URL Configuration**:
    - Site URL: `http://localhost:3000`
