@@ -1,7 +1,6 @@
 # Remotejowi
 
-**Land your remote job today. Apply only where you are a top applicant.**
-_Apply where you are a top applicant, save hundreds of hours._
+**Land your remote job today. Apply where you are a top applicant and save hundreds of hours.**
 
 Remotejowi is a full-stack job-search copilot for entry- and mid-level remote roles, focused on
 worldwide and emerging-market openings.
@@ -24,8 +23,9 @@ Strict top-to-bottom order:
    **Accepted locations** badge.
 2. **Winner Blueprint (free)** — typical winning profile, must-have keywords, standout signals,
    rejection reasons, plus a **Verify Sources** list of real public URLs (search-grounded; never
-   fabricated). Cached per job in `job_blueprints`.
-3. **Step 1 — Check My Readiness for This Role (free forever)** — unlimited CV readiness score and
+   fabricated) and the official company website. Cached per job in `job_blueprints` and surfaced
+directly on the job card in the feed.
+3. **Step 1 — Check My Readiness for This Role (free forever; expands into a to-do task list)** — unlimited CV readiness score and
    the exact missing gaps compared with the Winner Blueprint.
 4. **Step 2 — Step-by-Step Execution Plan (Pro, $10/month)** — mini-project to build, CV bullet
    rewrites, gap fixes, ordered steps. Locked for free users; generated server-side only for active
@@ -35,7 +35,11 @@ Strict top-to-bottom order:
    never sent to free accounts.
 
 Supporting features: **application tracker** (`/tracker`), saved shortlist (20 on Free), match
-scores on every job card, and a Worldwide-only filter.
+scores on every job card, and a Worldwide-only filter. Each **job card in the feed already shows
+the Winner Blueprint preview** and a “Check My Readiness for This Role” CTA — blueprint first, not
+job-board-first. When a job has no verified recruiter email, Step 3 always falls back to the
+official company website (resolved via search, cached in `job_blueprints.website`) plus the
+original posting.
 
 ## Plans
 
@@ -57,12 +61,12 @@ role only used for billing/caches).
 **Remote4Africa**, **Truly Remote Work**, **Remote OK**, **Jobicy**, **Working Nomads** and
 **Remotive**.
 
-- Keeps entry/mid-level roles that are open **worldwide or across emerging markets** (Africa,
-  Asia-Pacific, Latin America, EMEA); drops US/EU-only roles.
+- Keeps **entry, mid and senior** roles across all locations — worldwide, emerging markets and
+  US/EU-only — with the exact accepted region shown on every card.
 - Stores the exact accepted-location scope (`location_scope` + normalized location text).
-- **48-hour expiry:** jobs with `posted_at` older than 48h are rejected during ingestion and
+- **14-day expiry:** jobs with `posted_at` older than 14 days are rejected during ingestion and
   permanently deleted from Supabase (plus cascade cleanup); the job feed query also filters
-  `posted_at >= now - 48h` so expired roles never show between runs.
+  `posted_at >= now - 14d` so expired roles never show between runs.
 - **5-minute schedule:** `.github/workflows/ingest.yml` runs `node scripts/ingest-jobs.mjs` every
   5 minutes (`*/5 * * * *`). Add repo secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
   `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `HUNTER_API_KEY` (optional).
