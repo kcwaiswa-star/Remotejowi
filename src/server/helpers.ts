@@ -102,5 +102,6 @@ export function mapBlueprintRow(
     rejectionReasons: toStringArray(row.rejection_reasons),
     contactsLocked,
     contacts,
+    sourceLinks: [],
   }
 }

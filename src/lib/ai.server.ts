@@ -1,4 +1,4 @@
-import { buildApplyKit, buildBlueprint, buildOutreach, buildReadiness } from './features'
+import { buildApplyKit, buildBlueprint, buildExecutionPlan, buildOutreach, buildReadiness } from './features'
 import type {
   ApplyKitAnswer,
   ApplyKitResult,
@@ -9,107 +9,118 @@ import type {
   ReadinessTask,
 } from './types'
 
-type Source = 'ai' | 'fallback'
+import OpenAI from 'openai'
 
-type Provider = {
-  baseUrl: string
-  apiKey: string
+type Source = 'ai' | 'fallback'
+type Task = 'readiness' | 'kit' | 'blueprint' | 'outreach' | 'execution'
+
+type ProviderDef = {
+  name: 'gemini' | 'groq' | 'openrouter'
+  apiKey?: string
+  baseURL: string
   model: string
-  label: string
 }
 
-function getProvider(): Provider | null {
-  const explicitBase = (process.env.AI_BASE_URL || '').trim().replace(/\/+$/, '')
-  const explicitModel = (process.env.AI_MODEL || '').trim()
+function getProviders(): ProviderDef[] {
+  return [
+    {
+      name: 'gemini',
+      apiKey: (process.env.GEMINI_API_KEY || '').trim() || undefined,
+      baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+      model: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+    },
+    {
+      name: 'groq',
+      apiKey: (process.env.GROQ_API_KEY || '').trim() || undefined,
+      baseURL: 'https://api.groq.com/openai/v1',
+      model: (process.env.GROQ_MODEL || 'openai/gpt-oss-120b').trim(),
+    },
+    {
+      name: 'openrouter',
+      apiKey: (process.env.OPENROUTER_API_KEY || '').trim() || undefined,
+      baseURL: 'https://openrouter.ai/api/v1',
+      model: (process.env.OPENROUTER_MODEL || 'openrouter/free').trim(),
+    },
+  ]
+}
 
-  const openaiKey = (process.env.OPENAI_API_KEY || '').trim()
-  if (openaiKey) {
-    return {
-      baseUrl: explicitBase || 'https://api.openai.com/v1',
-      apiKey: openaiKey,
-      model: explicitModel || process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini',
-      label: 'openai',
+/** Per-task provider order (free-tier failover). */
+const TASK_ORDER: Record<Task, Array<ProviderDef['name']>> = {
+  readiness: ['groq', 'gemini', 'openrouter'],
+  kit: ['gemini', 'groq', 'openrouter'],
+  blueprint: ['gemini', 'groq', 'openrouter'],
+  outreach: ['gemini', 'groq', 'openrouter'],
+  execution: ['gemini', 'groq', 'openrouter'],
+}
+
+const clientCache = new Map<string, OpenAI>()
+
+function clientFor(provider: ProviderDef): OpenAI {
+  const cacheKey = provider.name
+  const cached = clientCache.get(cacheKey)
+  if (cached) return cached
+  const client = new OpenAI({
+    apiKey: provider.apiKey!,
+    baseURL: provider.baseURL,
+    timeout: 45_000,
+    maxRetries: 0,
+    defaultHeaders:
+      provider.name === 'openrouter'
+        ? { 'HTTP-Referer': 'https://remotejowi.vercel.app', 'X-Title': 'Remotejowi' }
+        : undefined,
+  })
+  clientCache.set(cacheKey, client)
+  return client
+}
+
+function stripFences(text: string): string {
+  const t = text.trim()
+  const fenced = t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)
+  return fenced ? fenced[1].trim() : t
+}
+
+async function chatJson<T>(system: string, user: string, task: Task): Promise<T | null> {
+  const providers = getProviders()
+  for (const name of TASK_ORDER[task] || ['gemini', 'groq', 'openrouter']) {
+    const provider = providers.find((p) => p.name === name && p.apiKey)
+    if (!provider) continue
+    try {
+      const client = clientFor(provider)
+      const base = {
+        model: provider.model,
+        temperature: 0.3,
+        max_tokens: 1800,
+        messages: [
+          { role: 'system' as const, content: system },
+          { role: 'user' as const, content: user },
+        ],
+      }
+      let completion
+      try {
+        completion = await client.chat.completions.create({
+          ...base,
+          response_format: { type: 'json_object' },
+        })
+      } catch (err: any) {
+        const msg = String(err?.message || err)
+        if (/response_format|json_object|unsupported/i.test(msg)) {
+          completion = await client.chat.completions.create(base)
+        } else {
+          throw err
+        }
+      }
+      const content = completion.choices?.[0]?.message?.content
+      if (!content) throw new Error('empty completion')
+      return JSON.parse(stripFences(content)) as T
+    } catch (err: any) {
+      console.warn(`[ai] ${task} via ${provider.name} failed (${err?.status || err?.message || 'error'}), switching...`)
     }
   }
-
-  const deepinfraKey = (process.env.DEEPINFRA_API_KEY || '').trim()
-  if (deepinfraKey) {
-    return {
-      baseUrl: explicitBase || 'https://api.deepinfra.com/v1/openai',
-      apiKey: deepinfraKey,
-      model: explicitModel || 'openai/gpt-oss-120b',
-      label: 'deepinfra',
-    }
-  }
-
   return null
 }
 
-async function requestJson<T>(
-  provider: Provider,
-  system: string,
-  user: string,
-  useJsonMode: boolean,
-): Promise<{ ok: true; value: T } | { ok: false; status: number; detail: string }> {
-  const body: Record<string, unknown> = {
-    model: provider.model,
-    temperature: 0.3,
-    max_tokens: 3000,
-    messages: [
-      { role: 'system', content: system },
-      { role: 'user', content: user },
-    ],
-  }
-  if (useJsonMode) body.response_format = { type: 'json_object' }
-  // gpt-oss models accept reasoning effort; "low" keeps short structured tasks
-  // fast and cheap.
-  if (/gpt-oss/i.test(provider.model)) body.reasoning_effort = 'low'
-
-  const res = await fetch(`${provider.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${provider.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60_000),
-  })
-
-  if (!res.ok) {
-    const detail = (await res.text()).slice(0, 400)
-    return { ok: false, status: res.status, detail }
-  }
-
-  const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>
-  }
-  const content = json.choices?.[0]?.message?.content
-  if (!content) return { ok: false, status: 200, detail: 'empty completion' }
-  try {
-    return { ok: true, value: JSON.parse(content) as T }
-  } catch (err) {
-    return { ok: false, status: 200, detail: `invalid JSON: ${String(err)}` }
-  }
-}
-
-async function chatJson<T>(system: string, user: string): Promise<T | null> {
-  const provider = getProvider()
-  if (!provider) return null
-  try {
-    const first = await requestJson<T>(provider, system, user, true)
-    if (first.ok) return first.value
-    console.error(`${provider.label} request failed:`, first.status, first.detail)
-    // Some OpenAI-compatible models reject response_format; retry without it.
-    if (first.status === 400 || first.status === 422) {
-      const second = await requestJson<T>(provider, system, user, false)
-      if (second.ok) return second.value
-      console.error(`${provider.label} retry failed:`, second.status, second.detail)
-    }
-    return null
-  } catch (err) {
-    console.error(`${provider.label} request failed:`, err)
-    return null
-  }
+function makeAsk(task: Task) {
+  return <T>(system: string, user: string) => chatJson<T>(system, user, task)
 }
 
 function jobContext(job: Job): string {
@@ -135,7 +146,7 @@ function cvContext(cvText: string): string {
 }
 
 export function hasAI(): boolean {
-  return getProvider() !== null
+  return getProviders().some((p) => Boolean(p.apiKey))
 }
 
 function clampScore(value: unknown, fallback: number): number {
@@ -176,8 +187,9 @@ export async function generateReadiness(
   job: Job,
   cvText: string,
 ): Promise<{ result: ReadinessResult; source: Source }> {
+  const ask = makeAsk('readiness')
   const fallback = buildReadiness(job, cvText)
-  const ai = await chatJson<{
+  const ai = await ask<{
     score?: unknown
     summary?: unknown
     tasks?: unknown
@@ -238,8 +250,9 @@ export async function generateApplyKit(
   job: Job,
   cvText: string,
 ): Promise<{ result: ApplyKitResult; source: Source }> {
+  const ask = makeAsk('kit')
   const fallback = buildApplyKit(job, cvText)
-  const ai = await chatJson<{
+  const ai = await ask<{
     answers?: unknown
     coverLetter?: unknown
   }>(
@@ -286,8 +299,9 @@ Rules:
 export async function generateBlueprint(
   job: Job,
 ): Promise<{ result: BlueprintResult; source: Source }> {
+  const ask = makeAsk('blueprint')
   const fallback = buildBlueprint(job)
-  const ai = await chatJson<{
+  const ai = await ask<{
     typicalProfile?: unknown
     mustHaveKeywords?: unknown
     standoutSignals?: unknown
@@ -326,8 +340,9 @@ export async function generateOutreach(
   cvText: string,
   contact: { name: string; title: string },
 ): Promise<{ result: OutreachEmail; source: Source }> {
+  const ask = makeAsk('outreach')
   const fallback = buildOutreach(job, cvText, contact)
-  const ai = await chatJson<{ subject?: unknown; body?: unknown }>(
+  const ai = await ask<{ subject?: unknown; body?: unknown }>(
     `You write short, specific cold emails to recruiters and hiring managers for entry- and mid-level remote roles.
 Ground every claim strictly in the candidate's CV — never invent employers, metrics, or skills.
 Return ONLY valid JSON: {"subject": string, "body": string}
@@ -347,4 +362,79 @@ Rules:
     },
     source: 'ai',
   }
+}
+
+
+export async function generateExecutionPlan(
+  job: Job,
+  cvText: string,
+  blueprint: BlueprintResult,
+): Promise<{ result: import('./types').ExecutionPlan; source: Source }> {
+  const fallback = buildExecutionPlan(job, cvText, blueprint)
+  const ask = makeAsk('execution')
+  const ai = await ask<{
+    summary?: unknown
+    steps?: unknown
+    miniProject?: unknown
+    bulletRewrites?: unknown
+    gapFixes?: unknown
+  }>(
+    `You are a career coach building a concrete execution plan for an entry/mid-level candidate to become a top applicant for one specific role.
+Use ONLY facts from the CV; never invent employers, degrees, or metrics the candidate already has.
+Return ONLY valid JSON with this shape:
+{
+  "summary": string,
+  "steps": [{"title": string, "detail": string, "effort": string}],
+  "miniProject": {"title": string, "description": string, "deliverables": string[]},
+  "bulletRewrites": [{"before": string, "after": string}],
+  "gapFixes": [{"gap": string, "fix": string}]
+}
+Rules: 4-6 ordered steps (fastest gap-closing first, each effort like "45 min" or "2 hours"), exactly one mini-project with 2-4 deliverables, 2-4 CV bullet rewrites quoting existing CV lines as "before", and one fix per missing gap.`,
+    `JOB:\n${jobContext(job)}\n\nWINNER BLUEPRINT:\n${JSON.stringify(blueprint, null, 2)}\n\nCANDIDATE CV:\n${cvContext(cvText)}\n\nReturn JSON only.`,
+  )
+  if (!ai) return { result: fallback, source: 'fallback' }
+
+  const str = (v: unknown, fb: string) => (typeof v === 'string' && v.trim() ? v.trim() : fb)
+  const arr = (v: unknown) => (Array.isArray(v) ? v : [])
+  const steps = arr(ai.steps)
+    .map((x) => {
+      const s = (x || {}) as Record<string, unknown>
+      const title = str(s.title, '')
+      const detail = str(s.detail, '')
+      if (!title || !detail) return null
+      return { title, detail, effort: str(s.effort, '30 min') }
+    })
+    .filter(Boolean) as import('./types').ExecutionPlan['steps']
+  const mp = (ai.miniProject || {}) as Record<string, unknown>
+  const bulletRewrites = arr(ai.bulletRewrites)
+    .map((x) => {
+      const s = (x || {}) as Record<string, unknown>
+      const before = str(s.before, '')
+      const after = str(s.after, '')
+      return before && after ? { before, after } : null
+    })
+    .filter(Boolean) as import('./types').ExecutionPlan['bulletRewrites']
+  const gapFixes = arr(ai.gapFixes)
+    .map((x) => {
+      const s = (x || {}) as Record<string, unknown>
+      const gap = str(s.gap, '')
+      const fix = str(s.fix, '')
+      return gap && fix ? { gap, fix } : null
+    })
+    .filter(Boolean) as import('./types').ExecutionPlan['gapFixes']
+
+  const result: import('./types').ExecutionPlan = {
+    summary: str(ai.summary, fallback.summary),
+    steps: steps.length ? steps : fallback.steps,
+    miniProject: {
+      title: str(mp.title, fallback.miniProject.title),
+      description: str(mp.description, fallback.miniProject.description),
+      deliverables: Array.isArray(mp.deliverables)
+        ? (mp.deliverables as unknown[]).filter((d): d is string => typeof d === 'string')
+        : fallback.miniProject.deliverables,
+    },
+    bulletRewrites: bulletRewrites.length ? bulletRewrites : fallback.bulletRewrites,
+    gapFixes: gapFixes.length ? gapFixes : fallback.gapFixes,
+  }
+  return { result, source: 'ai' }
 }

@@ -24,20 +24,20 @@ const problems = [
   {
     icon: Target,
     problem: 'Your CV is filtered out before a human reads it.',
-    feature: 'ATS Readiness Score + Boosters',
-    body: `Get a 0–100 score for your CV against the exact job, then a short list of concrete fixes with point boosts — missing keywords, unquantified impact, no projects section. Tick them off and watch your score rise before you apply.`,
+    feature: 'Winner Blueprint + Free Readiness Check',
+    body: `See the profile and proof-of-work that got people hired into this exact role — with clickable sources you can verify yourself. Then check your CV against it for free, unlimited, and see the exact gaps to close.`,
   },
   {
     icon: ClipboardList,
-    problem: 'Every application asks the same five questions.',
-    feature: 'Instant Apply Kit',
-    body: `Stop retyping “Why do you want to work here?” Get tailored answers and a matching cover letter, grounded strictly in your own CV facts — never invented — ready to paste into the form.`,
+    problem: 'You know what is missing, but not what to do about it.',
+    feature: 'Step-by-Step Execution Plan',
+    body: `Unlock a precise plan built from your CV and this role's blueprint: one small proof-of-work project to ship, before/after rewrites of your CV bullets, and a fix for every gap — in the order that raises your odds fastest.`,
   },
   {
     icon: Mail,
     problem: 'Hundreds apply. Nobody ever sees a human.',
-    feature: 'Winner Blueprint + Recruiter Emails',
-    body: `See what winning applicants for this role look like, why similar applications get rejected — then email the hiring team directly. Pro unlocks verified recruiter contacts and writes your outreach email from your CV.`,
+    feature: '1-Click Apply to the Hiring Manager',
+    body: `Reveal the verified hiring manager or recruiter — name, role and email — and send a pre-written application message that references your tailored proof-of-work. Skip the pile entirely.`,
   },
 ]
 
@@ -45,27 +45,27 @@ const steps = [
   {
     icon: Upload,
     title: 'Upload your CV once',
-    body: 'Drop in a PDF or paste the text. Every score, answer and email is built from it.',
+    body: 'Drop in a PDF or paste the text. Every score, plan and message is built from it.',
   },
   {
     icon: Search,
     title: 'Pick a role open to you',
-    body: 'Entry- and mid-level roles filtered to worldwide and emerging-market openings — not US-only noise.',
+    body: 'Entry- and mid-level roles open worldwide or across Africa, Asia and LATAM. Refreshed every 5 minutes; nothing older than 48 hours survives.',
   },
   {
     icon: Target,
-    title: 'Score and fix your CV',
-    body: 'Run the ATS readiness score and finish the booster tasks until your CV clears the filter.',
+    title: 'Check My Readiness — free forever',
+    body: 'Get your score against the role and the exact gaps compared with the Winner Blueprint. Unlimited checks, no card.',
   },
   {
     icon: ClipboardList,
-    title: 'Generate the Apply Kit',
-    body: 'Tailored answers + cover letter in one click. Copy, paste, apply.',
+    title: 'Unlock the Step-by-Step Execution Plan',
+    body: 'On Pro ($10/mo): the mini-project to build, the CV bullets to rewrite, and the fixes that close every gap.',
   },
   {
     icon: Send,
-    title: 'Reach the recruiter. Track it.',
-    body: 'On Pro, email the hiring team with an AI outreach note. Move every application through your tracker.',
+    title: '1-Click Apply to the hiring manager',
+    body: 'Reveal the verified contact and send your pre-written application message. Track every stage in one board.',
   },
 ]
 
@@ -94,19 +94,19 @@ const faqs = [
   },
   {
     q: 'I have almost no experience yet. Is this for me?',
-    a: 'That is exactly who we built it for. Entry-level roles and booster tasks are designed for CVs built from projects, coursework, volunteering and early work — we show you the gaps and exactly how to close them.',
+    a: 'That is exactly who we built it for. Entry-level roles and gap checks are designed for CVs built from projects, coursework, volunteering and early work — we show you the gaps and exactly how to close them.',
   },
   {
-    q: 'Will the Apply Kit and outreach email sound like me?',
-    a: 'Every answer is generated only from facts in your CV — your projects, skills and results. Nothing is invented, and you can edit anything before you paste or send it.',
+    q: 'Are the Winner Blueprints and sources real?',
+    a: 'Yes. Every blueprint is researched for the role and ends with a Verify Sources list of real, clickable public links returned by web search — we never invent URLs. Your readiness result is scored only against facts in your CV and this role’s blueprint.',
   },
   {
     q: 'What do I get with Pro?',
-    a: 'Unlimited readiness scores and Apply Kits, unlimited saved jobs, the full Winner Blueprint, direct recruiter emails, and the AI outreach email writer. $9/month — the free plan covers 3 scores a month, 1 Apply Kit, and contacts stay locked.',
+    a: '$10/month unlocks the Step-by-Step Execution Plan and the 1-Click Apply package (verified hiring-manager contact + pre-written outreach message). Readiness checks are free forever, and free accounts keep the Winner Blueprint, tracker and up to 20 saved jobs.',
   },
   {
     q: 'How fresh are the listings?',
-    a: 'They come from We Work Remotely, Himalayas, Remote4Africa, Truly Remote Work, Remote OK, Jobicy, Working Nomads and Remotive. Every sync removes stale roles and stores a direct link to the original posting, so no expired ghost jobs.',
+    a: 'They come from We Work Remotely, Himalayas, Remote4Africa, Truly Remote Work, Remote OK, Jobicy, Working Nomads and Remotive. The scraper runs every 5 minutes and deletes any role older than 48 hours — expired jobs never show up.',
   },
 ]
 
@@ -129,16 +129,18 @@ function LandingPage() {
               For early-career remote job seekers worldwide
             </Badge>
             <h1 className="mt-5 text-4xl font-bold tracking-tight sm:text-6xl">
-              Stop applying blind.
+              Land your remote job today.
               <br />
               <span className="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">
-                Start getting replies.
+                Apply only where you are a top applicant.
               </span>
             </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">
-              Remotejowi is the career copilot for entry- and mid-level remote roles. Score your CV
-              against each job, fix what blocks the ATS, generate tailored answers in one click,
-              and reach the recruiter directly — from anywhere.
+            <p className="mx-auto mt-4 max-w-2xl text-lg font-medium text-foreground">
+              Apply where you are a top applicant, save hundreds of hours.
+            </p>
+            <p className="mx-auto mt-3 max-w-2xl text-base text-muted-foreground">
+              See the Winner Blueprint for each role, check your CV against it free forever, unlock
+              a step-by-step plan to close every gap, then 1-click apply to the hiring manager.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               {session.user || !session.configured ? (
@@ -164,15 +166,15 @@ function LandingPage() {
             </div>
             <p className="mt-4 text-sm text-muted-foreground">
               {session.configured
-                ? 'Free to start · Pro $9/month · No credit card for the free plan'
+                ? 'Free to start · Pro $10/month · No credit card for the free plan'
                 : 'Preview mode: job browsing is enabled; add Supabase credentials to enable accounts.'}
             </p>
 
             <div className="mx-auto mt-10 grid max-w-2xl gap-3 text-left sm:grid-cols-3">
               {[
-                ['8 live feeds', 'filtered for global access'],
-                ['0 US-only listings', 'worldwide + emerging markets'],
-                ['$0 to start', '3 scores a month, no card'],
+                ['8 live feeds', 'refreshed every 5 minutes'],
+                ['48-hour freshness', 'expired roles auto-removed'],
+                ['Free forever', 'unlimited CV readiness checks'],
               ].map(([headline, sub]) => (
                 <div key={headline} className="rounded-2xl border border-border bg-white/70 px-4 py-3 backdrop-blur">
                   <p className="text-sm font-semibold">{headline}</p>
@@ -296,11 +298,11 @@ function LandingPage() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Pricing</p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-            Free to start. $9 when you want to reach a human.
+            Free to start. $10 when you want the execution plan and the manager.
           </h2>
           <p className="mt-3 text-muted-foreground">
-            Scores, kits and the tracker are yours to try. Pro unlocks the recruiter emails and the
-            outreach writer — the shortcuts that skip the queue.
+            Readiness checks, the Winner Blueprint and the tracker are free. Pro unlocks the
+            Step-by-Step Execution Plan and the 1-Click Apply to the verified hiring manager.
           </p>
         </div>
 
@@ -375,8 +377,8 @@ function LandingPage() {
               Your next application can be the one that gets a reply.
             </h2>
             <p className="mt-3 text-indigo-100">
-              Upload your CV, pick a role open to you, and run the readiness score in under five
-              minutes.
+              Upload your CV, pick a role open to you, and check your readiness — free forever — in
+              under five minutes.
             </p>
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link
@@ -395,7 +397,7 @@ function LandingPage() {
                   className: 'border-white/40 bg-white/10 text-white hover:bg-white/20',
                 })}
               >
-                See Pro — $9/month
+                See Pro — $10/month
               </Link>
             </div>
           </div>

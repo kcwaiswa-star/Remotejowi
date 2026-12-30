@@ -35,3 +35,33 @@ export function safeRedirectPath(value: string | undefined | null, fallback = '/
   if (!value.startsWith('/') || value.startsWith('//')) return fallback
   return value
 }
+
+
+/** "Posted 3h ago" style relative time; 48h+ reads as "Expired". */
+export function formatPostedAgo(value: string | null | undefined): string {
+  if (!value) return ''
+  const t = new Date(value).getTime()
+  if (Number.isNaN(t)) return ''
+  const diff = Date.now() - t
+  if (diff > 48 * 60 * 60 * 1000) return 'Expired'
+  if (diff < 60 * 1000) return 'Posted just now'
+  const mins = Math.floor(diff / 60000)
+  if (mins < 60) return `Posted ${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `Posted ${hours}h ago`
+  return `Posted ${Math.floor(hours / 24)}d ago`
+}
+
+/** Clean accepted-location label for badges. */
+export function acceptedLocation(locationOrJob: string | { location: string; locationScope?: string | null }): string {
+  const loc = typeof locationOrJob === 'string' ? locationOrJob : locationOrJob.location
+  const scope = typeof locationOrJob === 'string' ? undefined : locationOrJob.locationScope
+  if (scope === 'worldwide' || /global|worldwide|anywhere/i.test(loc)) return 'Worldwide'
+  return loc.replace(/^Remote\s*[-—]\s*/i, '').trim() || 'Remote'
+}
+
+/** Some providers may still return labels like "—"; keep consistent. */
+export function formatSalaryShort(s: string | null | undefined): string | null {
+  if (!s) return null
+  return s.replace(/\s+/g, ' ').trim()
+}

@@ -2,6 +2,7 @@ import { analyzeCv, ensureStop } from './cv'
 import type {
   ApplyKitResult,
   BlueprintResult,
+  ExecutionPlan,
   Job,
   OutreachEmail,
   ReadinessResult,
@@ -281,5 +282,65 @@ export function buildOutreach(
       .filter((line, i, arr) => !(line === '' && arr[i - 1] === ''))
       .join('\n')
       .trim(),
+  }
+}
+
+
+export function buildExecutionPlan(
+  job: Job,
+  cvText: string,
+  blueprint: BlueprintResult,
+): ExecutionPlan {
+  const facts = analyzeCv(cvText, [...new Set([...job.skills, ...blueprint.mustHaveKeywords])])
+  const gaps = facts.missingSkills.length ? facts.missingSkills : blueprint.mustHaveKeywords.slice(0, 4)
+  const top = blueprint.mustHaveKeywords.slice(0, 3)
+  return {
+    summary: `A focused plan to turn your current CV into a top-applicant profile for ${job.title} at ${job.company}.`,
+    steps: [
+      {
+        title: 'Add the missing role keywords (truthfully)',
+        detail: `Work ${gaps.slice(0, 4).join(', ')} into your Skills and top bullet where you have real evidence.`,
+        effort: '45 min',
+      },
+      {
+        title: 'Rewrite two CV bullets with proof',
+        detail: 'For each bullet: action + tool + concrete outcome. Use estimates if you lack exact numbers.',
+        effort: '1 hour',
+      },
+      {
+        title: 'Ship one small proof-of-work project',
+        detail: `Build a tiny artifact that demonstrates ${top.join(', ')} and link it at the top of your CV.`,
+        effort: '3-4 hours',
+      },
+      {
+        title: 'Re-run your readiness score',
+        detail: 'Repeat the free check and aim for 80+ before applying.',
+        effort: '10 min',
+      },
+      {
+        title: 'Apply and message the hiring manager',
+        detail: 'Submit the application, then send the one-click outreach note to the verified contact.',
+        effort: '15 min',
+      },
+    ],
+    miniProject: {
+      title: `${job.title} proof project`,
+      description: `A small, public artifact that shows you can do the core work of a ${job.title} at ${job.company}.`,
+      deliverables: [
+        `A repo or live demo using ${top[0] ?? job.skills[0] ?? 'the main skill'}`,
+        'A short README with the problem, your approach, and one measurable result',
+        'A 2-3 line summary you can paste into your CV',
+      ],
+    },
+    bulletRewrites: (facts.evidence.length ? facts.evidence.slice(0, 3) : facts.sentences.slice(0, 2)).map(
+      (before) => ({
+        before,
+        after: `${before.replace(/[.\s]+$/, '')} — using ${top[0] ?? 'the core tool'} — with a concrete outcome added.`,
+      }),
+    ),
+    gapFixes: gaps.map((gap) => ({
+      gap,
+      fix: `Add one specific, truthful line showing ${gap}: a project, tool, or result.`,
+    })),
   }
 }

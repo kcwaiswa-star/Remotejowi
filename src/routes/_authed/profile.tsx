@@ -138,8 +138,8 @@ function ProfilePage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Your career profile</h1>
           <p className="mt-1 text-muted-foreground">
-            Add your CV once to unlock match scores, readiness checks, Apply Kits and outreach
-            emails — all grounded in it.
+            Add your CV once to unlock match scores, unlimited readiness checks, execution plans
+            and 1-click apply — all grounded in it.
           </p>
         </div>
         <Badge variant={session.plan === 'pro' ? 'pro' : 'secondary'}>
@@ -275,9 +275,9 @@ function ProfilePage() {
             <div className="flex items-start gap-3">
               <CheckCircle2 className="mt-0.5 h-5 w-5 text-indigo-600" />
               <div>
-                <p className="text-sm font-medium">Free plan: 3 checks/month, 1 Apply Kit</p>
+                <p className="text-sm font-medium">Free plan: unlimited readiness checks</p>
                 <p className="text-sm text-muted-foreground">
-                  Pro is $9/month for unlimited checks and Apply Kits, plus recruiter emails.
+                  Pro is $10/month for the Step-by-Step Execution Plan and 1-Click Apply to the hiring manager.
                 </p>
               </div>
             </div>

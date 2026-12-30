@@ -93,15 +93,15 @@ function JobsPage() {
             Log in
           </Link>{' '}
           and add your CV to see a{' '}
-          <span className="font-medium">match score on every role</span> — and to run the readiness
-          check and Apply Kit.
+          <span className="font-medium">match score on every role</span> — and to run the free
+          readiness check and unlock the execution plan.
         </Alert>
       ) : !cvReady ? (
         <Alert tone="info" className="mt-6">
           <Link to="/profile" className="font-medium underline">
             Add your CV
           </Link>{' '}
-          to see a match score on every role and unlock the readiness check + Apply Kit.
+          to see a match score on every role and unlock the execution plan + 1-click apply.
         </Alert>
       ) : null}
 

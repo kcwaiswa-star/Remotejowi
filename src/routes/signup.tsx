@@ -88,7 +88,7 @@ function SignupPage() {
         <CardHeader className="text-center">
           <CardTitle className="text-2xl">Create your free account</CardTitle>
           <CardDescription>
-            3 readiness checks a month, 1 Apply Kit, 20 saved jobs — no card needed.
+            Unlimited CV readiness checks, the Winner Blueprint, 20 saved jobs — no card needed.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">

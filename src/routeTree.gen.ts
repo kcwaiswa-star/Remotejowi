@@ -19,8 +19,10 @@ import { Route as AuthedSavedRouteImport } from './routes/_authed/saved'
 import { Route as AuthedTrackerRouteImport } from './routes/_authed/tracker'
 import { Route as AuthedUpgradeRouteImport } from './routes/_authed/upgrade'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as BillingCallbackRouteImport } from './routes/billing.callback'
 import { Route as JobsIndexRouteImport } from './routes/jobs.index'
 import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
+import { Route as ApiPesapalIpnRouteImport } from './routes/api.pesapal.ipn'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -71,6 +73,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BillingCallbackRoute = BillingCallbackRouteImport.update({
+  id: '/billing/callback',
+  path: '/billing/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JobsIndexRoute = JobsIndexRouteImport.update({
   id: '/jobs/',
   path: '/jobs/',
@@ -79,6 +86,11 @@ const JobsIndexRoute = JobsIndexRouteImport.update({
 const JobsJobIdRoute = JobsJobIdRouteImport.update({
   id: '/jobs/$jobId',
   path: '/jobs/$jobId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPesapalIpnRoute = ApiPesapalIpnRouteImport.update({
+  id: '/api/pesapal/ipn',
+  path: '/api/pesapal/ipn',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -92,8 +104,10 @@ export interface FileRoutesByFullPath {
   '/tracker': typeof AuthedTrackerRoute
   '/upgrade': typeof AuthedUpgradeRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/billing/callback': typeof BillingCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/jobs/': typeof JobsIndexRoute
+  '/api/pesapal/ipn': typeof ApiPesapalIpnRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -105,8 +119,10 @@ export interface FileRoutesByTo {
   '/tracker': typeof AuthedTrackerRoute
   '/upgrade': typeof AuthedUpgradeRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/billing/callback': typeof BillingCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/jobs': typeof JobsIndexRoute
+  '/api/pesapal/ipn': typeof ApiPesapalIpnRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -120,8 +136,10 @@ export interface FileRoutesById {
   '/_authed/tracker': typeof AuthedTrackerRoute
   '/_authed/upgrade': typeof AuthedUpgradeRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/billing/callback': typeof BillingCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/jobs/': typeof JobsIndexRoute
+  '/api/pesapal/ipn': typeof ApiPesapalIpnRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -135,8 +153,10 @@ export interface FileRouteTypes {
     | '/tracker'
     | '/upgrade'
     | '/auth/callback'
+    | '/billing/callback'
     | '/jobs/$jobId'
     | '/jobs/'
+    | '/api/pesapal/ipn'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -148,8 +168,10 @@ export interface FileRouteTypes {
     | '/tracker'
     | '/upgrade'
     | '/auth/callback'
+    | '/billing/callback'
     | '/jobs/$jobId'
     | '/jobs'
+    | '/api/pesapal/ipn'
   id:
     | '__root__'
     | '/'
@@ -162,8 +184,10 @@ export interface FileRouteTypes {
     | '/_authed/tracker'
     | '/_authed/upgrade'
     | '/auth/callback'
+    | '/billing/callback'
     | '/jobs/$jobId'
     | '/jobs/'
+    | '/api/pesapal/ipn'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -173,8 +197,10 @@ export interface RootRouteChildren {
   LogoutRoute: typeof LogoutRoute
   SignupRoute: typeof SignupRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  BillingCallbackRoute: typeof BillingCallbackRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
   JobsIndexRoute: typeof JobsIndexRoute
+  ApiPesapalIpnRoute: typeof ApiPesapalIpnRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -249,6 +275,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/billing/callback': {
+      id: '/billing/callback'
+      path: '/billing/callback'
+      fullPath: '/billing/callback'
+      preLoaderRoute: typeof BillingCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/jobs/': {
       id: '/jobs/'
       path: '/jobs'
@@ -261,6 +294,13 @@ declare module '@tanstack/react-router' {
       path: '/jobs/$jobId'
       fullPath: '/jobs/$jobId'
       preLoaderRoute: typeof JobsJobIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/pesapal/ipn': {
+      id: '/api/pesapal/ipn'
+      path: '/api/pesapal/ipn'
+      fullPath: '/api/pesapal/ipn'
+      preLoaderRoute: typeof ApiPesapalIpnRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -290,8 +330,10 @@ const rootRouteChildren: RootRouteChildren = {
   LogoutRoute: LogoutRoute,
   SignupRoute: SignupRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  BillingCallbackRoute: BillingCallbackRoute,
   JobsJobIdRoute: JobsJobIdRoute,
   JobsIndexRoute: JobsIndexRoute,
+  ApiPesapalIpnRoute: ApiPesapalIpnRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -659,6 +659,11 @@ function normalize(raw) {
   if (text.length < 80) return null
   if (mentionsTooMuchExperience(text.slice(0, 1800))) return null
 
+  const postedIso = isoDate(raw.postedAt)
+  if (postedIso) {
+    const age = Date.now() - new Date(postedIso).getTime()
+    if (age > 48 * 60 * 60 * 1000) return null
+  }
   const bullets = parseBullets(html)
   const { responsibilities, requirements } = splitBullets(bullets)
   const skills = extractSkills(text, raw.tags)
@@ -825,6 +830,24 @@ function pickContacts(data, company) {
   }))
 }
 
+async function sbDeleteExpired() {
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/jobs?posted_at=lt.${cutoff}`, {
+    method: 'DELETE',
+    headers: sbHeaders({ Prefer: 'return=representation' }),
+  })
+  if (!res.ok) {
+    console.warn(`[expiry] purge failed: ${res.status} ${(await res.text()).slice(0, 200)}`)
+    return 0
+  }
+  try {
+    const rows = await res.json()
+    return Array.isArray(rows) ? rows.length : 0
+  } catch {
+    return 0
+  }
+}
+
 // -------------------------------------------------------------------- main
 async function main() {
   if (!SUPABASE_URL || !SERVICE_KEY) {
@@ -901,6 +924,11 @@ async function main() {
   if (stale.length) {
     await sbDeleteJobs(stale)
     console.log(`[ingest] removed ${stale.length} stale jobs`)
+  }
+
+  if (!DRY_RUN) {
+    const expired = await sbDeleteExpired()
+    if (expired) console.log(`[expiry] deleted ${expired} job(s) older than 48 hours`)
   }
 
   if (ENRICH) {

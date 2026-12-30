@@ -2,9 +2,11 @@ import { createServerFn } from '@tanstack/react-start'
 import {
   generateApplyKit,
   generateBlueprint,
+  generateExecutionPlan,
   generateOutreach,
   generateReadiness,
 } from '../lib/ai.server'
+import { buildBlueprint } from '../lib/features'
 import { FREE_LIMITS } from '../lib/limits'
 import { loadSession } from '../lib/session.server'
 import { getSupabaseServerClient, isSupabaseConfigured } from '../lib/supabase.server'
@@ -31,22 +33,19 @@ export const runReadinessFn = createServerFn({ method: 'POST' })
     const job = await fetchJobById(supabase, data.jobId)
     if (!job) return fail('NOT_FOUND', 'That job could not be found.')
 
-    if (session.plan === 'free') {
-      const { count, error } = await supabase
-        .from('readiness_checks')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', session.user.id)
-        .gte('created_at', monthStartIso())
-      if (error) return fail('ERROR', 'Could not check your usage. Try again.')
-      if ((count ?? 0) >= FREE_LIMITS.readinessPerMonth) {
-        return fail(
-          'LIMIT',
-          `You've used all ${FREE_LIMITS.readinessPerMonth} free Readiness Checks this month. Upgrade to Pro for unlimited checks.`,
-        )
-      }
-    }
-
-    const { result, source } = await generateReadiness(job, cvText)
+    // Readiness is free forever — no monthly limits.
+    const { data: bp } = await supabase
+      .from('job_blueprints')
+      .select('must_have_keywords')
+      .eq('job_id', job.id)
+      .maybeSingle()
+    const extraKeywords = Array.isArray(bp?.must_have_keywords)
+      ? (bp!.must_have_keywords as string[])
+      : []
+    const analysisJob = extraKeywords.length
+      ? { ...job, skills: [...new Set([...job.skills, ...extraKeywords])] }
+      : job
+    const { result, source } = await generateReadiness(analysisJob, cvText)
     const { data: saved, error } = await supabase
       .from('readiness_checks')
       .insert({
@@ -73,93 +72,75 @@ export const runReadinessFn = createServerFn({ method: 'POST' })
     }
   })
 
-export const runApplyKitFn = createServerFn({ method: 'POST' })
+export const runExecutionPlanFn = createServerFn({ method: 'POST' })
   .validator((data: { jobId: string }) => ({ jobId: String(data?.jobId ?? '') }))
   .handler(async ({ data }) => {
     if (!isSupabaseConfigured()) return fail('ERROR', 'Supabase is not configured.')
     const session = await loadSession()
-    if (!session.user) return fail('AUTH', 'Sign in to generate an Apply Kit.')
+    if (!session.user) return fail('AUTH', 'Sign in to build your execution plan.')
+    if (session.plan !== 'pro') {
+      return fail(
+        'LIMIT',
+        'The Step-by-Step Execution Plan is part of Pro ($10/month). Upgrade to unlock it.',
+      )
+    }
     const cvText = session.profile?.cvText ?? ''
     if (cvText.trim().length < 40) {
-      return fail('CV_REQUIRED', 'Add your CV in Profile first — the Apply Kit only uses facts from your CV.')
+      return fail('CV_REQUIRED', 'Add your CV in Profile first — the plan is built from it.')
     }
 
     const supabase = getSupabaseServerClient()
     const job = await fetchJobById(supabase, data.jobId)
     if (!job) return fail('NOT_FOUND', 'That job could not be found.')
 
-    if (session.plan === 'free') {
-      const { count, error } = await supabase
-        .from('apply_kits')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', session.user.id)
-      if (error) return fail('ERROR', 'Could not check your usage. Try again.')
-      if ((count ?? 0) >= FREE_LIMITS.applyKitsTotal) {
-        return fail(
-          'LIMIT',
-          `Your free Apply Kit has been used. Upgrade to Pro for unlimited Apply Kits.`,
-        )
+    const { data: existing } = await supabase
+      .from('execution_plans')
+      .select('plan, source, created_at')
+      .eq('user_id', session.user.id)
+      .eq('job_id', job.id)
+      .maybeSingle()
+    if (existing?.plan) {
+      return {
+        ok: true as const,
+        plan: existing.plan as import('../lib/types').ExecutionPlan,
+        source: (existing.source === 'ai' ? 'ai' : 'fallback') as 'ai' | 'fallback',
+        createdAt: existing.created_at as string,
       }
     }
 
-    const { result, source } = await generateApplyKit(job, cvText)
-    const { data: saved, error } = await supabase
-      .from('apply_kits')
-      .insert({
+    const { data: bpRow } = await supabase
+      .from('job_blueprints')
+      .select('typical_profile, must_have_keywords, standout_signals, rejection_reasons')
+      .eq('job_id', job.id)
+      .maybeSingle()
+    const blueprint = bpRow
+      ? {
+          typicalProfile: String(bpRow.typical_profile ?? ''),
+          mustHaveKeywords: (bpRow.must_have_keywords as string[]) ?? [],
+          standoutSignals: (bpRow.standout_signals as string[]) ?? [],
+          rejectionReasons: (bpRow.rejection_reasons as string[]) ?? [],
+        }
+      : buildBlueprint(job)
+
+    const { result, source } = await generateExecutionPlan(job, cvText, blueprint)
+    const { error } = await supabase.from('execution_plans').upsert(
+      {
         user_id: session.user.id,
         job_id: job.id,
-        answers: result.answers,
-        cover_letter: result.coverLetter,
+        plan: result,
         source,
-      })
-      .select('created_at')
-      .single()
-    if (error) {
-      console.error('runApplyKitFn insert error:', error.message)
-      return fail('ERROR', 'Could not save the Apply Kit. Try again.')
-    }
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,job_id' },
+    )
+    if (error) console.error('runExecutionPlanFn upsert:', error.message)
 
     return {
       ok: true as const,
-      result,
+      plan: result,
       source,
-      createdAt: saved?.created_at ?? new Date().toISOString(),
+      createdAt: new Date().toISOString(),
     }
-  })
-
-export const runBlueprintFn = createServerFn({ method: 'POST' })
-  .validator((data: { jobId: string }) => ({ jobId: String(data?.jobId ?? '') }))
-  .handler(async ({ data }) => {
-    if (!isSupabaseConfigured()) return fail('ERROR', 'Supabase is not configured.')
-    const session = await loadSession()
-    if (!session.user) return fail('AUTH', 'Sign in to see the Winner Blueprint.')
-
-    const supabase = getSupabaseServerClient()
-    const job = await fetchJobById(supabase, data.jobId)
-    if (!job) return fail('NOT_FOUND', 'That job could not be found.')
-
-    const { result, source } = await generateBlueprint(job)
-    const { error } = await supabase.from('winner_blueprints').insert({
-      user_id: session.user.id,
-      job_id: job.id,
-      typical_profile: result.typicalProfile,
-      must_have_keywords: result.mustHaveKeywords,
-      standout_signals: result.standoutSignals,
-      rejection_reasons: result.rejectionReasons,
-      source,
-    })
-    if (error) {
-      console.error('runBlueprintFn insert error:', error.message)
-      return fail('ERROR', 'Could not save the Winner Blueprint. Try again.')
-    }
-
-    const isPro = session.plan === 'pro'
-    const blueprint: WinnerBlueprint = {
-      ...result,
-      contactsLocked: !isPro,
-      contacts: isPro ? job.recruiterContacts : [],
-    }
-    return { ok: true as const, blueprint, source }
   })
 
 export const runOutreachFn = createServerFn({ method: 'POST' })
@@ -170,9 +151,12 @@ export const runOutreachFn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     if (!isSupabaseConfigured()) return fail('ERROR', 'Supabase is not configured.')
     const session = await loadSession()
-    if (!session.user) return fail('AUTH', 'Sign in to draft an outreach email.')
+    if (!session.user) return fail('AUTH', 'Sign in to draft an application message.')
     if (session.plan !== 'pro') {
-      return fail('LIMIT', 'Recruiter outreach emails are part of Pro. Upgrade to unlock them.')
+      return fail(
+        'LIMIT',
+        '1-Click Apply to the hiring manager is part of Pro ($10/month). Upgrade to unlock it.',
+      )
     }
     const supabase = getSupabaseServerClient()
     const job = await fetchJobById(supabase, data.jobId)
@@ -180,7 +164,7 @@ export const runOutreachFn = createServerFn({ method: 'POST' })
     const contact = job.recruiterContacts.find(
       (c) => c.email.toLowerCase() === data.email.toLowerCase(),
     )
-    if (!contact) return fail('NOT_FOUND', 'That recruiter contact is no longer listed.')
+    if (!contact) return fail('NOT_FOUND', 'That hiring manager contact is no longer listed.')
     const cvText = session.profile?.cvText ?? ''
     const { result, source } = await generateOutreach(job, cvText, {
       name: contact.name,

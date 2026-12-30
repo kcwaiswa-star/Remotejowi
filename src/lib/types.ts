@@ -60,6 +60,7 @@ export type BlueprintResult = {
 export type WinnerBlueprint = BlueprintResult & {
   contactsLocked: boolean
   contacts: RecruiterContact[]
+  sourceLinks: SourceLink[]
 }
 
 export type Plan = 'free' | 'pro'
@@ -97,6 +98,29 @@ export type ApplicationInfo = {
 export type OutreachEmail = {
   subject: string
   body: string
+}
+
+export type SourceLink = {
+  title: string
+  url: string
+}
+
+export type ExecutionPlanStep = {
+  title: string
+  detail: string
+  effort: string
+}
+
+export type ExecutionPlan = {
+  summary: string
+  steps: ExecutionPlanStep[]
+  miniProject: { title: string; description: string; deliverables: string[] }
+  bulletRewrites: Array<{ before: string; after: string }>
+  gapFixes: Array<{ gap: string; fix: string }>
+}
+
+export type JobBlueprint = BlueprintResult & {
+  sourceLinks: SourceLink[]
 }
 
 export type SavedJobRow = {

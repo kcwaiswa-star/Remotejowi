@@ -218,33 +218,4 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- ------------------------------------------------ demo "checkout" RPC
--- The $9/month upgrade is a demo checkout: no payment provider is wired.
--- Any signed-in user can call this to flip their own subscription to Pro.
-create or replace function public.activate_pro()
-returns public.subscriptions
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  result public.subscriptions;
-begin
-  if auth.uid() is null then
-    raise exception 'not authenticated';
-  end if;
 
-  insert into public.subscriptions (user_id, plan, status, current_period_end)
-  values (auth.uid(), 'pro', 'active', now() + interval '1 month')
-  on conflict (user_id) do update
-    set plan = 'pro',
-        status = 'active',
-        current_period_end = excluded.current_period_end
-  returning * into result;
-
-  return result;
-end;
-$$;
-
-revoke all on function public.activate_pro() from public;
-grant execute on function public.activate_pro() to authenticated;

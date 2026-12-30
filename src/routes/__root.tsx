@@ -36,9 +36,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       ...seo({
-        title: 'Remotejowi — Stop getting filtered out. Start getting interviews.',
+        title: 'Remotejowi — Land your remote job today. Apply only where you are a top applicant.',
         description:
-          'Remotejowi is the job-search copilot for entry and mid-level remote applicants: CV readiness score with booster tasks, a 1-click ATS Apply Kit, and the Winner Blueprint with recruiter contacts.',
+          'Apply where you are a top applicant, save hundreds of hours. Verified global remote jobs, researched Winner Blueprints, free CV readiness checks, and 1-click apply to the hiring manager.',
         keywords:
           'remote jobs, entry level jobs, ATS resume checker, cover letter generator, recruiter contacts, job search copilot',
       }),

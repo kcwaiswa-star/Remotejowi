@@ -1,9 +1,10 @@
 import { createServerFn } from '@tanstack/react-start'
 import { buildReadiness } from '../lib/features'
+import { getOrCreateJobBlueprint } from './blueprints'
 import { FREE_LIMITS } from '../lib/limits'
 import { loadSession } from '../lib/session.server'
 import { getSupabaseServerClient, isSupabaseConfigured } from '../lib/supabase.server'
-import type { Job, JobLevel, SavedJobRow } from '../lib/types'
+import type { ExecutionPlan, Job, JobLevel, SavedJobRow } from '../lib/types'
 import {
   fetchJobById,
   mapApplyKitRow,
@@ -32,6 +33,7 @@ export const listJobsFn = createServerFn({ method: 'GET' })
     const { data: rows, error } = await supabase
       .from('jobs')
       .select('*')
+      .gte('posted_at', cutoffDate())
       .order('posted_at', { ascending: false })
     if (error) {
       console.error('listJobsFn error:', error.message)
@@ -65,8 +67,11 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
     const supabase = getSupabaseServerClient()
     const job = await fetchJobById(supabase, data.jobId)
     if (!job) return fail('NOT_FOUND', 'That job could not be found.')
+    if (!isFresh(job.postedAt)) return fail('NOT_FOUND', 'That role has expired — it was posted more than 48 hours ago.')
 
+    const jobBlueprint = await getOrCreateJobBlueprint(job)
     const session = await loadSession()
+
     if (!session.user) {
       return {
         ok: true as const,
@@ -76,7 +81,8 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
         saved: false,
         readiness: null,
         applyKit: null,
-        blueprint: null,
+        blueprint: { ...jobBlueprint, contactsLocked: true, contacts: [] },
+        executionPlan: null,
         usage: null,
         cvReady: false,
         matchScore: null,
@@ -89,11 +95,10 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
       savedRow,
       readinessRow,
       applyKitRow,
-      blueprintRow,
-      readinessCountRes,
       applyKitCountRes,
       savedCountRes,
       applicationRes,
+      executionRow,
     ] = await Promise.all([
       supabase
         .from('saved_jobs')
@@ -118,19 +123,6 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
         .limit(1)
         .maybeSingle(),
       supabase
-        .from('winner_blueprints')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('job_id', job.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from('readiness_checks')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .gte('created_at', monthStartIso()),
-      supabase
         .from('apply_kits')
         .select('id', { count: 'exact', head: true })
         .eq('user_id', userId),
@@ -144,12 +136,19 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
         .eq('user_id', userId)
         .eq('job_id', job.id)
         .maybeSingle(),
+      supabase
+        .from('execution_plans')
+        .select('plan, source, created_at')
+        .eq('user_id', userId)
+        .eq('job_id', job.id)
+        .maybeSingle(),
     ])
 
     const isPro = session.plan === 'pro'
-    const readinessCount = readinessCountRes.count ?? 0
     const applyKitCount = applyKitCountRes.count ?? 0
     const savedCount = savedCountRes.count ?? 0
+    const cvText = session.profile?.cvText ?? ''
+    const cvReady = cvText.trim().length >= 40
 
     return {
       ok: true as const,
@@ -163,28 +162,31 @@ export const getJobWorkspaceFn = createServerFn({ method: 'GET' })
       applyKit: applyKitRow.data
         ? mapApplyKitRow(applyKitRow.data as Record<string, unknown>)
         : null,
-      blueprint: blueprintRow.data
-        ? mapBlueprintRow(
-            blueprintRow.data as Record<string, unknown>,
-            isPro ? job.recruiterContacts : [],
-            !isPro,
-          )
-        : null,
+      blueprint: {
+        ...jobBlueprint,
+        contactsLocked: !isPro,
+        contacts: isPro ? job.recruiterContacts : [],
+      },
+      executionPlan:
+        isPro && executionRow.data?.plan
+          ? {
+              plan: executionRow.data.plan as unknown as ExecutionPlan,
+              source: (executionRow.data.source === 'ai' ? 'ai' : 'fallback') as
+                | 'ai'
+                | 'fallback',
+              createdAt: executionRow.data.created_at as string,
+            }
+          : null,
       usage: {
-        readinessUsedThisMonth: readinessCount,
-        readinessLeftThisMonth: isPro
-          ? null
-          : Math.max(0, FREE_LIMITS.readinessPerMonth - readinessCount),
+        readinessUsedThisMonth: 0,
+        readinessLeftThisMonth: null,
         applyKitsUsed: applyKitCount,
         applyKitsLeft: isPro ? null : Math.max(0, FREE_LIMITS.applyKitsTotal - applyKitCount),
         savedCount,
         savedLimit: isPro ? null : FREE_LIMITS.savedJobs,
       },
-      cvReady: Boolean(session.profile?.cvText && session.profile.cvText.trim().length >= 40),
-      matchScore:
-        session.profile?.cvText && session.profile.cvText.trim().length >= 40
-          ? buildReadiness(job, session.profile.cvText).score
-          : null,
+      cvReady,
+      matchScore: cvReady ? buildReadiness(job, cvText).score : null,
       application: applicationRes.data
         ? {
             status: applicationRes.data.status,
@@ -284,6 +286,17 @@ export const listSavedFn = createServerFn({ method: 'GET' }).handler(async () =>
     plan: session.plan,
   }
 })
+
+function cutoffDate(): string {
+  return new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+function isFresh(postedAt: string | null): boolean {
+  if (!postedAt) return true
+  const t = new Date(postedAt).getTime()
+  if (Number.isNaN(t)) return true
+  return Date.now() - t <= 48 * 60 * 60 * 1000
+}
 
 function monthStartIso(): string {
   const now = new Date()

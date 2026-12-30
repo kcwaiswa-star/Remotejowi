@@ -5,7 +5,7 @@ import { Alert } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { buttonVariants } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
-import { formatDate, formatLevel } from '../lib/utils'
+import { acceptedLocation, formatLevel, formatPostedAgo } from '../lib/utils'
 import { getJobWorkspaceFn } from '../server/jobs'
 import { seo } from '../utils/seo'
 
@@ -19,7 +19,7 @@ export const Route = createFileRoute('/jobs/$jobId')({
           : 'Job — Remotejowi',
       description:
         loaderData && loaderData.ok
-          ? `Check your CV readiness, generate an Apply Kit, and see the Winner Blueprint for ${loaderData.job.title} at ${loaderData.job.company}.`
+          ? `Check your CV readiness, see the Winner Blueprint with verified sources, and 1-click apply to the hiring manager for ${loaderData.job.title} at ${loaderData.job.company}.`
           : 'Remote remote jobs for entry and mid-level candidates.',
     }),
   }),
@@ -61,20 +61,9 @@ function JobPage() {
           {job.company}
         </p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{job.title}</h1>
-        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <Badge variant={job.level === 'entry' ? 'success' : 'default'}>
-            {formatLevel(job.level)}
-          </Badge>
-          {typeof data.matchScore === 'number' ? (
-            <Badge variant="outline">{data.matchScore}% match</Badge>
-          ) : null}
-          {job.locationScope === 'worldwide' ? <Badge variant="outline">Worldwide</Badge> : null}
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="h-3.5 w-3.5" />
-            {job.location}
-          </span>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           {job.salary ? (
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
               <DollarSign className="h-3.5 w-3.5" />
               {job.salary}
             </span>
@@ -83,8 +72,20 @@ function JobPage() {
           {job.postedAt ? (
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3.5 w-3.5" />
-              Posted {formatDate(job.postedAt)}
+              {formatPostedAgo(job.postedAt)}
             </span>
+          ) : null}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white">
+            <MapPin className="h-3.5 w-3.5" />
+            Accepted: {acceptedLocation(job)}
+          </span>
+          <Badge variant={job.level === 'entry' ? 'success' : 'default'}>
+            {formatLevel(job.level)}
+          </Badge>
+          {typeof data.matchScore === 'number' ? (
+            <Badge variant="outline">{data.matchScore}% match</Badge>
           ) : null}
         </div>
         {job.companyAbout ? (
@@ -181,6 +182,7 @@ function JobPage() {
               cvReady: data.cvReady,
               matchScore: data.matchScore,
               application: data.application,
+              executionPlan: data.executionPlan,
             }}
           />
         </div>
