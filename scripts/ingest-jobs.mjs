@@ -19,6 +19,7 @@ const HUNTER_MAX = Number(process.env.HUNTER_MAX || 8)
 
 const MAX_ENTRY = Number(process.env.INGEST_MAX_ENTRY || 45)
 const MAX_MID = Number(process.env.INGEST_MAX_MID || 85)
+const MAX_SENIOR = Number(process.env.INGEST_MAX_SENIOR || 55)
 
 // ------------------------------------------------------------------ helpers
 const UA = 'RemotejowiBot/1.0 (+https://remotejowi.vercel.app)'
@@ -89,14 +90,11 @@ function classifyLevel(title, levelHints = '') {
   const hints = String(levelHints || '')
   if (NON_EN_TITLE_RE.test(t)) return null
   if (REJECT_TITLE_RE.test(t)) return null
-  if (SENIOR_RE.test(t) || /senior|lead|director|executive|principal/i.test(hints)) return null
-  if (/\bleader\b/i.test(t)) return null
-  if (/\bmanager\b/i.test(t) && !/account manager|project manager|program manager|success manager/i.test(t)) {
-    // Generic "X Manager" roles usually expect prior management experience.
-    return null
-  }
+  const seniorHint = /senior|lead|director|executive|principal|staff/i.test(hints)
+  const managerLike =
+    /\bmanager\b/i.test(t) && !/account manager|project manager|program manager|success manager/i.test(t)
+  if (SENIOR_RE.test(t) || seniorHint || /\bleader\b/i.test(t) || managerLike) return 'senior'
   if (/\bentry\b/i.test(hints) || ENTRY_RE.test(t)) return 'entry'
-  if (/\bmid\b/i.test(hints)) return 'mid'
   return 'mid'
 }
 
@@ -650,7 +648,6 @@ function normalize(raw) {
   const categoryText = (raw.tags || []).join(' ')
   if (!isRelevant(raw.title, categoryText)) return null
   const scope = raw.scope || locationScope(raw.rawLocation || '')
-  if (scope !== 'worldwide' && scope !== 'emerging') return null
   // Some feeds (e.g. We Work Remotely RSS) publish HTML-escaped descriptions.
   const html = decodeEntities(raw.html || '')
   let text = htmlToText(html)
@@ -662,7 +659,7 @@ function normalize(raw) {
   const postedIso = isoDate(raw.postedAt)
   if (postedIso) {
     const age = Date.now() - new Date(postedIso).getTime()
-    if (age > 48 * 60 * 60 * 1000) return null
+    if (age > 14 * 24 * 60 * 60 * 1000) return null
   }
   const bullets = parseBullets(html)
   const { responsibilities, requirements } = splitBullets(bullets)
@@ -687,6 +684,7 @@ function normalize(raw) {
     apply_url: raw.url ? decodeEntities(raw.url) : null,
     source: SOURCE_LABELS[raw.sourceKey] || raw.sourceKey,
     location_scope: scope,
+    company_url: companyUrl || null,
     _companyUrl: companyUrl,
     _postedAt: isoDate(raw.postedAt) || '',
   }
@@ -735,7 +733,7 @@ function pickJobs(all) {
     return picked
   }
 
-  return [...select('entry', MAX_ENTRY), ...select('mid', MAX_MID)]
+  return [...select('entry', MAX_ENTRY), ...select('mid', MAX_MID), ...select('senior', MAX_SENIOR)]
 }
 
 // ---------------------------------------------------------------- Supabase
@@ -831,7 +829,7 @@ function pickContacts(data, company) {
 }
 
 async function sbDeleteExpired() {
-  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
   const res = await fetch(`${SUPABASE_URL}/rest/v1/jobs?posted_at=lt.${cutoff}`, {
     method: 'DELETE',
     headers: sbHeaders({ Prefer: 'return=representation' }),
@@ -907,6 +905,7 @@ async function main() {
     apply_url: j.apply_url,
     source: j.source,
     location_scope: j.location_scope,
+    company_url: j.company_url,
   }))
 
   if (DRY_RUN) {

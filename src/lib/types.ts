@@ -1,4 +1,4 @@
-export type JobLevel = 'entry' | 'mid'
+export type JobLevel = 'entry' | 'mid' | 'senior'
 
 export type RecruiterContact = {
   name: string
@@ -25,6 +25,7 @@ export type Job = {
   applyUrl: string | null
   source: string | null
   locationScope: string | null
+  companyUrl: string | null
 }
 
 export type ReadinessTask = {
@@ -57,10 +58,9 @@ export type BlueprintResult = {
   rejectionReasons: string[]
 }
 
-export type WinnerBlueprint = BlueprintResult & {
+export type WinnerBlueprint = JobBlueprint & {
   contactsLocked: boolean
   contacts: RecruiterContact[]
-  sourceLinks: SourceLink[]
 }
 
 export type Plan = 'free' | 'pro'
@@ -121,6 +121,7 @@ export type ExecutionPlan = {
 
 export type JobBlueprint = BlueprintResult & {
   sourceLinks: SourceLink[]
+  website: string | null
 }
 
 export type SavedJobRow = {

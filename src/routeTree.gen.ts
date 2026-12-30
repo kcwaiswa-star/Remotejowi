@@ -22,6 +22,7 @@ import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as BillingCallbackRouteImport } from './routes/billing.callback'
 import { Route as JobsIndexRouteImport } from './routes/jobs.index'
 import { Route as JobsJobIdRouteImport } from './routes/jobs.$jobId'
+import { Route as ApiBlueprintsWarmRouteImport } from './routes/api.blueprints.warm'
 import { Route as ApiPesapalIpnRouteImport } from './routes/api.pesapal.ipn'
 
 const IndexRoute = IndexRouteImport.update({
@@ -88,6 +89,11 @@ const JobsJobIdRoute = JobsJobIdRouteImport.update({
   path: '/jobs/$jobId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBlueprintsWarmRoute = ApiBlueprintsWarmRouteImport.update({
+  id: '/api/blueprints/warm',
+  path: '/api/blueprints/warm',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPesapalIpnRoute = ApiPesapalIpnRouteImport.update({
   id: '/api/pesapal/ipn',
   path: '/api/pesapal/ipn',
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/billing/callback': typeof BillingCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/jobs/': typeof JobsIndexRoute
+  '/api/blueprints/warm': typeof ApiBlueprintsWarmRoute
   '/api/pesapal/ipn': typeof ApiPesapalIpnRoute
 }
 export interface FileRoutesByTo {
@@ -122,6 +129,7 @@ export interface FileRoutesByTo {
   '/billing/callback': typeof BillingCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/jobs': typeof JobsIndexRoute
+  '/api/blueprints/warm': typeof ApiBlueprintsWarmRoute
   '/api/pesapal/ipn': typeof ApiPesapalIpnRoute
 }
 export interface FileRoutesById {
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   '/billing/callback': typeof BillingCallbackRoute
   '/jobs/$jobId': typeof JobsJobIdRoute
   '/jobs/': typeof JobsIndexRoute
+  '/api/blueprints/warm': typeof ApiBlueprintsWarmRoute
   '/api/pesapal/ipn': typeof ApiPesapalIpnRoute
 }
 export interface FileRouteTypes {
@@ -156,6 +165,7 @@ export interface FileRouteTypes {
     | '/billing/callback'
     | '/jobs/$jobId'
     | '/jobs/'
+    | '/api/blueprints/warm'
     | '/api/pesapal/ipn'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -171,6 +181,7 @@ export interface FileRouteTypes {
     | '/billing/callback'
     | '/jobs/$jobId'
     | '/jobs'
+    | '/api/blueprints/warm'
     | '/api/pesapal/ipn'
   id:
     | '__root__'
@@ -187,6 +198,7 @@ export interface FileRouteTypes {
     | '/billing/callback'
     | '/jobs/$jobId'
     | '/jobs/'
+    | '/api/blueprints/warm'
     | '/api/pesapal/ipn'
   fileRoutesById: FileRoutesById
 }
@@ -200,6 +212,7 @@ export interface RootRouteChildren {
   BillingCallbackRoute: typeof BillingCallbackRoute
   JobsJobIdRoute: typeof JobsJobIdRoute
   JobsIndexRoute: typeof JobsIndexRoute
+  ApiBlueprintsWarmRoute: typeof ApiBlueprintsWarmRoute
   ApiPesapalIpnRoute: typeof ApiPesapalIpnRoute
 }
 
@@ -296,6 +309,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof JobsJobIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/blueprints/warm': {
+      id: '/api/blueprints/warm'
+      path: '/api/blueprints/warm'
+      fullPath: '/api/blueprints/warm'
+      preLoaderRoute: typeof ApiBlueprintsWarmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/pesapal/ipn': {
       id: '/api/pesapal/ipn'
       path: '/api/pesapal/ipn'
@@ -333,6 +353,7 @@ const rootRouteChildren: RootRouteChildren = {
   BillingCallbackRoute: BillingCallbackRoute,
   JobsJobIdRoute: JobsJobIdRoute,
   JobsIndexRoute: JobsIndexRoute,
+  ApiBlueprintsWarmRoute: ApiBlueprintsWarmRoute,
   ApiPesapalIpnRoute: ApiPesapalIpnRoute,
 }
 export const routeTree = rootRouteImport

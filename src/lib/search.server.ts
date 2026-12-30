@@ -71,7 +71,10 @@ export async function bingSearch(query: string, limit = 5): Promise<SourceLink[]
   }
 }
 
+let ddgDownUntil = 0
+
 export async function duckDuckGoSearch(query: string, limit = 5): Promise<SourceLink[]> {
+  if (Date.now() < ddgDownUntil) return []
   try {
     const res = await fetch(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`, {
       headers: {
@@ -81,7 +84,10 @@ export async function duckDuckGoSearch(query: string, limit = 5): Promise<Source
       },
       signal: AbortSignal.timeout(20_000),
     })
-    if (!res.ok) return []
+    if (!res.ok) {
+      if (res.status === 202 || res.status === 403 || res.status === 429) ddgDownUntil = Date.now() + 30 * 60_000
+      return []
+    }
     const html = await res.text()
     const out: SourceLink[] = []
     const re = /<a[^>]+href="([^"]+)"[^>]*class=['"]result-link['"][^>]*>([\s\S]*?)<\/a>/gi
@@ -99,11 +105,18 @@ export async function duckDuckGoSearch(query: string, limit = 5): Promise<Source
       if (!title || out.some((x) => x.url === url)) continue
       out.push({ title: title.slice(0, 120), url })
     }
+    if (out.length === 0) ddgDownUntil = Date.now() + 10 * 60_000
     return out
   } catch (err) {
-    console.warn('[search] DuckDuckGo failed:', err)
+    ddgDownUntil = Date.now() + 10 * 60_000
     return []
   }
+}
+
+export async function webSearch(query: string, limit = 5): Promise<SourceLink[]> {
+  const ddg = await duckDuckGoSearch(query, limit)
+  if (ddg.length > 0) return ddg
+  return await bingSearch(query, limit)
 }
 
 function sanitizeUrl(u: string): string | null {
@@ -122,15 +135,12 @@ export async function researchBlueprintSources(job: Job): Promise<SourceLink[]> 
   const queries = [
     `"${job.company}" "${job.title}" linkedin`,
     `"${job.company}" hiring manager "${job.title}"`,
-    `"${job.company}" "${job.title}" portfolio OR github`,
-    `"${job.company}" engineering blog OR team "${job.title}"`,
+    `"${job.company}" "${job.title}" portfolio OR github OR blog`,
   ]
   const seen = new Set<string>()
   const links: SourceLink[] = []
   for (const q of queries) {
-    let hits = await duckDuckGoSearch(q, 4)
-    if (hits.length === 0) hits = await bingSearch(q, 4)
-    if (hits.length === 0) hits = await duckDuckGoSearch(q, 4)
+    const hits = await webSearch(q, 4)
     for (const hit of hits) {
       const safe = sanitizeUrl(hit.url)
       if (!safe || seen.has(safe)) continue
@@ -141,4 +151,36 @@ export async function researchBlueprintSources(job: Job): Promise<SourceLink[]> 
     await new Promise((r) => setTimeout(r, 300))
   }
   return links
+}
+
+
+const NON_COMPANY_HOSTS =
+  /(linkedin\.com|facebook\.com|twitter\.com|x\.com|instagram\.com|youtube\.com|wikipedia\.org|glassdoor\.com|indeed\.com|crunchbase\.com|bloomberg\.com|pitchbook\.com|reddit\.com|github\.com|medium\.com|comparably\.com|zippia\.com|builtin\.com|levels\.fyi|wellfound\.com|otta\.com|remoteok\.com|himalayas\.app|weworkremotely\.com|jobicy\.com|remote4africa\.com|trulyremotework\.com|bizapedia\.com|zoominfo\.com|apollo\.io|hunter\.io)/i
+
+function companyKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\b(inc|llc|ltd|limited|corp|corporation|co|company|group|holdings|pbc|gmbh|sa|plc|technologies|technology|labs|software|solutions|services|consulting)\b/g, '')
+    .replace(/[^a-z0-9]/g, '')
+}
+
+/** Best-effort official company website lookup (search-returned URLs only). */
+export async function findCompanyWebsite(company: string): Promise<string | null> {
+  const key = companyKey(company)
+  if (!key || key.length < 3) return null
+  const hits = await webSearch(`${company} official website`, 6)
+  for (const hit of hits) {
+    try {
+      const url = new URL(hit.url)
+      const host = url.hostname.replace(/^www\./i, '').toLowerCase()
+      if (NON_COMPANY_HOSTS.test(host)) continue
+      const hostKey = host.replace(/\.(com|io|co|ai|org|net|dev|app|so|xyz|tech|finance|health|care)$/i, '').replace(/[^a-z0-9]/g, '')
+      if (hostKey.includes(key.slice(0, 6)) || key.includes(hostKey.slice(0, 6))) {
+        return `${url.protocol}//${url.hostname}/`
+      }
+    } catch {
+      // ignore invalid URLs
+    }
+  }
+  return null
 }

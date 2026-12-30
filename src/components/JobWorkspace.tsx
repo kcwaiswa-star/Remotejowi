@@ -725,10 +725,43 @@ export function JobWorkspace({ data }: { data: JobWorkspaceData }) {
                 </div>
               </div>
             ) : !blueprint || blueprint.contacts.length === 0 ? (
-              <Alert tone="info">
-                No verified hiring manager contact has been attached to this role yet. We add
-                contacts as we verify them.
-              </Alert>
+              (() => {
+                const site = blueprint?.website || job.companyUrl || null
+                const link =
+                  site ||
+                  job.applyUrl ||
+                  `https://www.bing.com/search?q=${encodeURIComponent(`${job.company} official website`)}`
+                return (
+                  <div className="space-y-3 rounded-xl border border-border p-4">
+                    <p className="text-sm text-muted-foreground">
+                      No recruiter email is on file for this role yet — go straight to the official
+                      company website to reach the hiring team.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={buttonVariants()}
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        {site ? 'Open official company website' : 'Find the official company website'}
+                      </a>
+                      {job.applyUrl ? (
+                        <a
+                          href={job.applyUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={buttonVariants({ variant: 'outline' })}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                          Open original posting
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })()
             ) : (
               <div className="space-y-3">
                 {blueprint.contacts.map((contact) => (

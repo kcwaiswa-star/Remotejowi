@@ -128,16 +128,13 @@ function LandingPage() {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
               For early-career remote job seekers worldwide
             </Badge>
-            <h1 className="mt-5 text-4xl font-bold tracking-tight sm:text-6xl">
+            <h1 className="mt-5 text-4xl font-bold tracking-tight sm:text-5xl">
               Land your remote job today.
               <br />
               <span className="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">
-                Apply only where you are a top applicant.
+                Apply where you are a top applicant and save hundreds of hours.
               </span>
             </h1>
-            <p className="mx-auto mt-4 max-w-2xl text-lg font-medium text-foreground">
-              Apply where you are a top applicant, save hundreds of hours.
-            </p>
             <p className="mx-auto mt-3 max-w-2xl text-base text-muted-foreground">
               See the Winner Blueprint for each role, check your CV against it free forever, unlock
               a step-by-step plan to close every gap, then 1-click apply to the hiring manager.

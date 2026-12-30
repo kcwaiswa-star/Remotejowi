@@ -10,14 +10,17 @@ import { Input } from '../components/ui/input'
 import { cn } from '../lib/utils'
 import { listJobsFn } from '../server/jobs'
 
-type LevelFilter = 'entry' | 'mid' | undefined
+type LevelFilter = 'entry' | 'mid' | 'senior' | undefined
 
 export const Route = createFileRoute('/jobs/')({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { q?: string; level?: 'entry' | 'mid'; worldwide?: boolean } => ({
+  ): { q?: string; level?: 'entry' | 'mid' | 'senior'; worldwide?: boolean } => ({
     q: typeof search.q === 'string' && search.q.trim() ? search.q.trim().slice(0, 80) : undefined,
-    level: search.level === 'entry' || search.level === 'mid' ? search.level : undefined,
+    level:
+      search.level === 'entry' || search.level === 'mid' || search.level === 'senior'
+        ? search.level
+        : undefined,
     worldwide:
       search.worldwide === true || search.worldwide === '1' || search.worldwide === 'true'
         ? true
@@ -33,6 +36,7 @@ const LEVEL_OPTIONS: Array<{ value: LevelFilter; label: string }> = [
   { value: undefined, label: 'All levels' },
   { value: 'entry', label: 'Entry-level' },
   { value: 'mid', label: 'Mid-level' },
+  { value: 'senior', label: 'Senior-level' },
 ]
 
 function JobsPage() {
@@ -213,7 +217,7 @@ function JobsPage() {
           </div>
           <div className="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {jobs.map((job) => (
-              <JobCard key={job.id} job={job} matchScore={job.matchScore} />
+              <JobCard key={job.id} job={job} matchScore={job.matchScore} blueprint={job.blueprint} />
             ))}
           </div>
         </>

@@ -9,6 +9,7 @@ import {
   fetchJobById,
   mapApplyKitRow,
   mapBlueprintRow,
+  mapJobBlueprintRow,
   mapJobRow,
   mapReadinessRow,
 } from './helpers'
@@ -17,7 +18,10 @@ import { fail } from './helpers'
 export const listJobsFn = createServerFn({ method: 'GET' })
   .validator((data: { q?: string; level?: string; worldwide?: boolean } | undefined) => ({
     q: String(data?.q ?? '').trim().toLowerCase(),
-    level: data?.level === 'entry' || data?.level === 'mid' ? (data.level as JobLevel) : null,
+    level:
+      data?.level === 'entry' || data?.level === 'mid' || data?.level === 'senior'
+        ? (data.level as JobLevel)
+        : null,
     worldwide: data?.worldwide === true,
   }))
   .handler(async ({ data }) => {
@@ -53,10 +57,17 @@ export const listJobsFn = createServerFn({ method: 'GET' })
     }
     const session = await loadSession()
     const cvText = session.user ? (session.profile?.cvText ?? '') : ''
-    const scored =
-      cvText.trim().length >= 40
-        ? jobs.map((job) => ({ ...job, recruiterContacts: [], matchScore: buildReadiness(job, cvText).score }))
-        : jobs.map((job) => ({ ...job, recruiterContacts: [], matchScore: null as number | null }))
+    const { data: bpRows } = await supabase.from('job_blueprints').select('*')
+    const bpMap = new Map<string, import('../lib/types').JobBlueprint>()
+    for (const row of bpRows ?? []) {
+      bpMap.set(String((row as Record<string, unknown>).job_id), mapJobBlueprintRow(row as Record<string, unknown>))
+    }
+    const scored = jobs.map((job) => ({
+      ...job,
+      recruiterContacts: [] as import('../lib/types').RecruiterContact[],
+      matchScore: cvText.trim().length >= 40 ? buildReadiness(job, cvText).score : null,
+      blueprint: bpMap.get(job.id) ?? null,
+    }))
     return { ok: true as const, jobs: scored }
   })
 
@@ -292,14 +303,14 @@ export const listSavedFn = createServerFn({ method: 'GET' }).handler(async () =>
 })
 
 function cutoffDate(): string {
-  return new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  return new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
 function isFresh(postedAt: string | null): boolean {
   if (!postedAt) return true
   const t = new Date(postedAt).getTime()
   if (Number.isNaN(t)) return true
-  return Date.now() - t <= 48 * 60 * 60 * 1000
+  return Date.now() - t <= 14 * 24 * 60 * 60 * 1000
 }
 
 function monthStartIso(): string {

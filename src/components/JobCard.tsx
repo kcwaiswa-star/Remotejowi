@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { Clock, DollarSign, MapPin } from 'lucide-react'
-import type { Job } from '~/lib/types'
+import { CheckCircle2, Clock, DollarSign, MapPin } from 'lucide-react'
+import type { Job, JobBlueprint } from '~/lib/types'
 import { acceptedLocation, formatLevel, formatPostedAgo } from '~/lib/utils'
 import { Badge } from './ui/badge'
+import { buttonVariants } from './ui/button'
 import { Card } from './ui/card'
 
 function matchTone(score: number): string {
@@ -11,12 +12,19 @@ function matchTone(score: number): string {
   return 'border-slate-200 bg-slate-100 text-slate-600'
 }
 
-export function JobCard({ job, matchScore }: { job: Job; matchScore?: number | null }) {
+export function JobCard({
+  job,
+  matchScore,
+  blueprint,
+}: {
+  job: Job
+  matchScore?: number | null
+  blueprint?: JobBlueprint | null
+}) {
   const posted = formatPostedAgo(job.postedAt)
   return (
-    <Link to="/jobs/$jobId" params={{ jobId: job.id }} className="group block h-full">
-      <Card className="flex h-full flex-col p-5 transition-all group-hover:-translate-y-0.5 group-hover:border-indigo-200 group-hover:shadow-md">
-        {/* 1. Header: title, company, salary, posted, accepted locations */}
+    <Card className="flex h-full flex-col p-5 transition-all hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md">
+      <Link to="/jobs/$jobId" params={{ jobId: job.id }} className="group block">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-base font-semibold leading-snug group-hover:text-primary">
@@ -56,29 +64,78 @@ export function JobCard({ job, matchScore }: { job: Job; matchScore?: number | n
             <MapPin className="h-3.5 w-3.5" />
             Accepted: {acceptedLocation(job)}
           </span>
-          <Badge variant={job.level === 'entry' ? 'success' : 'default'}>
+          <Badge
+            variant={
+              job.level === 'entry' ? 'success' : job.level === 'senior' ? 'warning' : 'default'
+            }
+          >
             {formatLevel(job.level)}
           </Badge>
         </div>
 
         <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">{job.description}</p>
+      </Link>
 
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {job.skills.slice(0, 4).map((skill) => (
-            <span
-              key={skill}
-              className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-            >
-              {skill}
+      {/* Winner Blueprint — the aha moment, directly on the card */}
+      {blueprint ? (
+        <div className="mt-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700">
+              Winner Blueprint
             </span>
-          ))}
-          {job.skills.length > 4 ? (
-            <span className="rounded-md px-2 py-0.5 text-[11px] text-muted-foreground">
-              +{job.skills.length - 4}
-            </span>
+            <Badge variant="success">Free</Badge>
+          </div>
+          <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-700">
+            {blueprint.typicalProfile}
+          </p>
+          {blueprint.mustHaveKeywords.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {blueprint.mustHaveKeywords.slice(0, 4).map((kw) => (
+                <span
+                  key={kw}
+                  className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                >
+                  {kw}
+                </span>
+              ))}
+              {blueprint.mustHaveKeywords.length > 4 ? (
+                <span className="text-[10px] text-slate-500">
+                  +{blueprint.mustHaveKeywords.length - 4}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {blueprint.standoutSignals.length > 0 ? (
+            <ul className="mt-2 space-y-1">
+              {blueprint.standoutSignals.slice(0, 2).map((s) => (
+                <li key={s} className="flex gap-1.5 text-[11px] leading-snug text-slate-600">
+                  <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600" />
+                  <span className="line-clamp-2">{s}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {blueprint.sourceLinks.length > 0 ? (
+            <p className="mt-2 text-[10px] text-slate-500">
+              {blueprint.sourceLinks.length} verifiable source
+              {blueprint.sourceLinks.length === 1 ? '' : 's'}
+            </p>
           ) : null}
         </div>
-      </Card>
-    </Link>
+      ) : (
+        <div className="mt-4 rounded-xl border border-dashed border-border p-3 text-xs text-muted-foreground">
+          Winner Blueprint is being researched for this role…
+        </div>
+      )}
+
+      <div className="mt-auto pt-4">
+        <a
+          href={`/jobs/${job.id}#readiness`}
+          className={buttonVariants({ size: 'sm', className: 'w-full' })}
+        >
+          Check My Readiness for This Role
+        </a>
+      </div>
+    </Card>
   )
 }

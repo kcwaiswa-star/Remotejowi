@@ -1,6 +1,6 @@
 import { generateBlueprint } from '../lib/ai.server'
 import { buildBlueprint } from '../lib/features'
-import { researchBlueprintSources } from '../lib/search.server'
+import { findCompanyWebsite, researchBlueprintSources } from '../lib/search.server'
 import { getSupabaseAdminClient } from '../lib/supabase.server'
 import type { Job, JobBlueprint, SourceLink } from '../lib/types'
 
@@ -10,6 +10,7 @@ type BlueprintRow = {
   standout_signals: unknown
   rejection_reasons: unknown
   source_links: unknown
+  website: string | null
 }
 
 function toStringArray(v: unknown): string[] {
@@ -35,6 +36,7 @@ function mapRow(row: BlueprintRow): JobBlueprint {
     standoutSignals: toStringArray(row.standout_signals),
     rejectionReasons: toStringArray(row.rejection_reasons),
     sourceLinks: toSourceLinks(row.source_links),
+    website: row.website || null,
   }
 }
 
@@ -48,13 +50,15 @@ export async function getOrCreateJobBlueprint(job: Job): Promise<JobBlueprint> {
     admin = getSupabaseAdminClient()
     const { data } = await admin
       .from('job_blueprints')
-      .select('typical_profile, must_have_keywords, standout_signals, rejection_reasons, source_links')
+      .select('typical_profile, must_have_keywords, standout_signals, rejection_reasons, source_links, website')
       .eq('job_id', job.id)
       .maybeSingle()
     if (data) return mapRow(data as BlueprintRow)
 
     const { result } = await generateBlueprint(job)
     const sourceLinks = await researchBlueprintSources(job).catch(() => [])
+    const website =
+      job.companyUrl || (await findCompanyWebsite(job.company).catch(() => null))
     const row = {
       job_id: job.id,
       typical_profile: result.typicalProfile,
@@ -62,12 +66,13 @@ export async function getOrCreateJobBlueprint(job: Job): Promise<JobBlueprint> {
       standout_signals: result.standoutSignals,
       rejection_reasons: result.rejectionReasons,
       source_links: sourceLinks,
+      website,
     }
     // Ignore race conflicts: another request may have inserted the same job.
     await admin.from('job_blueprints').upsert(row, { onConflict: 'job_id' })
-    return { ...result, sourceLinks }
+    return { ...result, sourceLinks, website }
   } catch (err) {
     console.error('getOrCreateJobBlueprint falling back to deterministic output:', err)
-    return { ...buildBlueprint(job), sourceLinks: [] }
+    return { ...buildBlueprint(job), sourceLinks: [], website: job.companyUrl || null }
   }
 }

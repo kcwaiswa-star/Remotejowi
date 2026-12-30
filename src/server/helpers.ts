@@ -55,6 +55,7 @@ export function mapJobRow(row: Record<string, unknown>): Job {
     applyUrl: typeof row.apply_url === 'string' && row.apply_url ? row.apply_url : null,
     source: typeof row.source === 'string' && row.source ? row.source : null,
     locationScope: typeof row.location_scope === 'string' ? row.location_scope : null,
+    companyUrl: typeof row.company_url === 'string' ? row.company_url : null,
   }
 }
 
@@ -72,6 +73,28 @@ export async function fetchJobById(
     return null
   }
   return data ? mapJobRow(data as Record<string, unknown>) : null
+}
+
+export function mapJobBlueprintRow(row: Record<string, unknown>): import('../lib/types').JobBlueprint {
+  const arr = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  const links = Array.isArray(row.source_links)
+    ? (row.source_links as Array<Record<string, unknown>>)
+        .map((l) =>
+          l && typeof l.url === 'string' && typeof l.title === 'string'
+            ? { title: l.title, url: l.url }
+            : null,
+        )
+        .filter((l): l is { title: string; url: string } => l !== null)
+    : []
+  return {
+    typicalProfile: String(row.typical_profile ?? ''),
+    mustHaveKeywords: arr(row.must_have_keywords),
+    standoutSignals: arr(row.standout_signals),
+    rejectionReasons: arr(row.rejection_reasons),
+    sourceLinks: links,
+    website: typeof row.website === 'string' ? row.website : null,
+  }
 }
 
 export function mapReadinessRow(row: Record<string, unknown>): ReadinessResult {
@@ -103,5 +126,6 @@ export function mapBlueprintRow(
     contactsLocked,
     contacts,
     sourceLinks: [],
+    website: null,
   }
 }

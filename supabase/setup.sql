@@ -47,7 +47,7 @@ create table if not exists public.jobs (
   company text not null,
   company_about text,
   location text,
-  level text not null check (level in ('entry', 'mid')),
+  level text not null check (level in ('entry', 'mid', 'senior')),
   salary text,
   employment_type text,
   posted_at date,
@@ -59,6 +59,7 @@ create table if not exists public.jobs (
   apply_url text,
   source text,
   location_scope text,
+  company_url text,
   created_at timestamptz not null default now()
 );
 
@@ -301,3 +302,10 @@ create table if not exists public.pesapal_orders (
 alter table public.pesapal_orders enable row level security;
 grant select, insert, update, delete on public.pesapal_orders to service_role;
 alter table public.subscriptions add column if not exists pesapal_order_tracking_id text;
+
+
+-- Winner Blueprint on every job card; senior roles; company website fallback.
+alter table public.jobs drop constraint if exists jobs_level_check;
+alter table public.jobs add constraint jobs_level_check check (level in ('entry', 'mid', 'senior'));
+alter table public.jobs add column if not exists company_url text;
+alter table public.job_blueprints add column if not exists website text;

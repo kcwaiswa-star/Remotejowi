@@ -17,7 +17,7 @@ export function formatDate(value: string | null | undefined): string {
 }
 
 export function formatLevel(level: string): string {
-  return level === 'mid' ? 'Mid-level' : 'Entry-level'
+  return level === 'senior' ? 'Senior-level' : level === 'mid' ? 'Mid-level' : 'Entry-level'
 }
 
 export function getInitials(name: string): string {
@@ -43,13 +43,14 @@ export function formatPostedAgo(value: string | null | undefined): string {
   const t = new Date(value).getTime()
   if (Number.isNaN(t)) return ''
   const diff = Date.now() - t
-  if (diff > 48 * 60 * 60 * 1000) return 'Expired'
+  if (diff > 14 * 24 * 60 * 60 * 1000) return 'Expired'
   if (diff < 60 * 1000) return 'Posted just now'
   const mins = Math.floor(diff / 60000)
   if (mins < 60) return `Posted ${mins}m ago`
   const hours = Math.floor(mins / 60)
   if (hours < 24) return `Posted ${hours}h ago`
-  return `Posted ${Math.floor(hours / 24)}d ago`
+  const days = Math.floor(hours / 24)
+  return `Posted ${days}d ago`
 }
 
 /** Clean accepted-location label for badges. */

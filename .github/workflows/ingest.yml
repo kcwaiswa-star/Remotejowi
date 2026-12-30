@@ -31,3 +31,10 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           HUNTER_API_KEY: ${{ secrets.HUNTER_API_KEY }}
           HUNTER_MAX: '0'
+
+      - name: Warm Winner Blueprints for new jobs
+        run: |
+          curl -sS -m 120 -X POST "https://remotejowi.vercel.app/api/blueprints/warm?limit=6" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" || true
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

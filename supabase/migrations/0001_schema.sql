@@ -47,7 +47,7 @@ create table if not exists public.jobs (
   company text not null,
   company_about text,
   location text,
-  level text not null check (level in ('entry', 'mid')),
+  level text not null check (level in ('entry', 'mid', 'senior')),
   salary text,
   employment_type text,
   posted_at date,
@@ -59,6 +59,7 @@ create table if not exists public.jobs (
   apply_url text,
   source text,
   location_scope text,
+  company_url text,
   created_at timestamptz not null default now()
 );
 
