@@ -30,13 +30,6 @@ export function Navbar({ session }: { session: Session }) {
           >
             Jobs
           </Link>
-          <Link
-            to="/upgrade"
-            activeProps={{ className: 'text-foreground font-medium' }}
-            className="rounded-md px-3 py-1.5 transition-colors hover:text-foreground"
-          >
-            Pricing
-          </Link>
           {session.user ? (
             <>
               <Link
@@ -62,6 +55,13 @@ export function Navbar({ session }: { session: Session }) {
               </Link>
             </>
           ) : null}
+          <Link
+            to="/upgrade"
+            activeProps={{ className: 'text-foreground font-medium' }}
+            className="rounded-md px-3 py-1.5 transition-colors hover:text-foreground"
+          >
+            Pricing
+          </Link>
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
@@ -102,9 +102,6 @@ export function Navbar({ session }: { session: Session }) {
           <Briefcase className="mr-1 inline h-3.5 w-3.5" />
           Jobs
         </Link>
-        <Link to="/upgrade" className="rounded-md px-2 py-1" activeProps={{ className: 'text-foreground font-medium' }}>
-          Pricing
-        </Link>
         {session.user ? (
           <>
             <Link to="/tracker" className="rounded-md px-2 py-1" activeProps={{ className: 'text-foreground font-medium' }}>
@@ -121,6 +118,9 @@ export function Navbar({ session }: { session: Session }) {
             </Link>
           </>
         ) : null}
+        <Link to="/upgrade" className="rounded-md px-2 py-1" activeProps={{ className: 'text-foreground font-medium' }}>
+          Pricing
+        </Link>
       </nav>
 
       {!session.configured ? (
