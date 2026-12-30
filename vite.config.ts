@@ -11,5 +11,11 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
-  plugins: [tailwindcss(), tanstackStart(), nitro(), viteReact()],
+  plugins: [
+    tailwindcss(),
+    tanstackStart(),
+    // AI generation can take 10-25s; give the Vercel function room to finish.
+    nitro({ vercel: { functions: { maxDuration: 60 } } }),
+    viteReact(),
+  ],
 })
