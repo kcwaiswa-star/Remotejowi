@@ -35,7 +35,7 @@ begin
     where table_schema = 'public' and table_name = 'jobs'
   ) and not exists (
     select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'jobs' and column_name = 'title'
+    where table_schema = 'public' and table_name = 'jobs' and column_name = 'company_about'
   ) then
     alter table public.jobs rename to jobs_legacy_stub;
   end if;
