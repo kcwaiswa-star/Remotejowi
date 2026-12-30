@@ -1,1 +1,210 @@
 # Remotejowi
+
+**The job-search copilot for entry- and mid-level remote job seekers.**
+
+Stop getting filtered out. Start getting interviews.
+
+Remotejowi helps early-career candidates apply faster, fix the gaps in their CV before applying,
+and reach recruiters directly instead of disappearing into an ATS black hole.
+
+| Problem | Feature |
+| --- | --- |
+| Applications eat your week | **1-Click Apply Kit** — tailored answers to standard ATS questions + a matching cover letter, grounded strictly in your CV |
+| Rejections with no explanation | **CV Readiness Score & Booster Tasks** — a 0–100 score for a specific job plus concrete, finishable tasks with point boosts |
+| Hundreds of applicants, zero humans | **Winner Blueprint & Recruiter Contacts** — the winning profile for the role, plus hiring-manager / recruiter emails (Pro) |
+
+## Stack
+
+- **TanStack Start** (React 19, SSR, server functions) + Vite 8
+- **Supabase** — Auth (email/password + Google OAuth) and Postgres storage with Row Level Security
+- **OpenAI** — optional; every AI feature has a deterministic fallback so the app works without a key
+- **Tailwind CSS v4** + shadcn-style components
+- **Nitro** server preset → deploys to **Vercel** (Cloudflare Workers also supported by Nitro)
+- CV parsing via `unpdf` (PDF text extraction on the server)
+
+## What's in the app
+
+- Public landing page + job board (filter by keyword and level)
+- Sign up / sign in with email + password or Google
+- Profile: upload a CV (PDF → text) or paste it, set target role and experience level
+- Job page with three panels:
+  1. **CV Readiness Check** — score, missing keywords, booster tasks with point boosts
+  2. **1-Click Apply Kit** — five tailored ATS answers + cover letter, each with a copy button
+  3. **Winner Blueprint & Recruiter Contacts** — typical profile, must-have keywords, standout
+     signals, rejection reasons, and contacts (emails only for Pro)
+- Saved jobs shortlist (persists in Postgres)
+- Upgrade page that flips the account to Pro (demo checkout — see below)
+
+### Plans
+
+| | Free | Pro ($9/month) |
+| --- | --- | --- |
+| CV Readiness Checks | 3 per calendar month | Unlimited |
+| Apply Kits | 1 total | Unlimited |
+| Saved jobs | 20 | Unlimited |
+| Winner Blueprint | Visible | Visible |
+| Recruiter emails | 🔒 Locked (teaser only) | ✅ Unlocked (`mailto:` links) |
+
+Limits are enforced **server-side** in the server functions (`src/server/features.ts`,
+`src/server/jobs.ts`). The recruiter emails are stripped from the response for Free users — they
+never reach the browser on the free tier.
+
+## Local setup
+
+Requirements: Node 20+ (Node 24 recommended), npm.
+
+```bash
+cp .env.example .env      # fill in the values below
+npm install
+npm run dev               # http://localhost:3000
+```
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | yes | Supabase project URL |
+| `SUPABASE_ANON_KEY` | yes | Supabase anon/public key |
+| `OPENAI_API_KEY` | no | Enables AI-assisted readiness / Apply Kit / blueprint. Without it, deterministic generators are used |
+| `OPENAI_MODEL` | no | Defaults to `gpt-4o-mini` |
+
+If Supabase env vars are missing the app still boots (pages render), but auth and the job list show
+a "Supabase is not configured" notice.
+
+### Supabase project setup
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, run the migrations in order:
+   - `supabase/migrations/0001_schema.sql` — tables, RLS policies, new-user trigger, `activate_pro()` RPC
+   - `supabase/migrations/0002_seed_jobs.sql` — the 13 seed job listings
+   (Or use the Supabase CLI: `supabase db push`.)
+3. Copy **Project Settings → API → Project URL** and **anon public key** into `.env`.
+4. **Authentication → URL Configuration**:
+   - Site URL: `http://localhost:3000`
+   - Redirect URLs (add both local + production):
+     - `http://localhost:3000/auth/callback`
+     - `https://<your-vercel-domain>/auth/callback`
+5. **Authentication → Providers**:
+   - **Email** is enabled by default. Tip: turn off *Confirm email* during development if you want
+     instant sign-up; with it on, new users get a confirmation link that routes through
+     `/auth/callback`.
+   - **Google** (optional): enable the provider, paste your Google OAuth client ID/secret, and add
+     `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI in Google
+     Cloud Console.
+
+### Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start Vite dev server on port 3000 |
+| `npm run build` | Production build (Vite + Nitro) and TypeScript check |
+| `npm run preview` | Preview the production build |
+| `npm run start` | Run the Node server from `.output/` |
+| `npm run typecheck` | `tsc --noEmit` |
+
+Seed listings are regenerated from `src/data/jobs.json` with `node scripts/gen-seed.mjs`.
+
+## Deploying to Vercel
+
+Vercel is the chosen target (this app has server functions, auth and AI calls — static hosting like
+GitHub Pages cannot run it).
+
+The repo already includes `vercel.json` and Nitro is configured in `vite.config.ts`, so the build
+writes `.vercel/output` (Vercel Build Output API v3). To ship:
+
+1. Push this repo to GitHub (public).
+2. In Vercel: **Add New… → Project → Import Git Repository**.
+3. Build command `npm run build` (already pinned in `vercel.json`; framework: Other).
+4. Add environment variables for **Production and Preview**:
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `OPENAI_API_KEY` (optional), `OPENAI_MODEL` (optional).
+5. Deploy. Then copy the deployment URL into Supabase **Redirect URLs** as
+   `https://<domain>/auth/callback`, and set the Supabase **Site URL** to that domain.
+6. Optional: run `vercel --prod` locally with `VERCEL_TOKEN` set for CLI deploys.
+
+### Demo checkout
+
+The $9/month upgrade calls the `activate_pro()` SQL function (security definer, scoped to
+`auth.uid()`), so clicking **Upgrade** flips the signed-in user to Pro immediately. **No payment
+provider is wired and no card is collected.** Before taking real payments, replace the
+`upgradeToProFn` handler in `src/server/billing.ts` with a checkout session from Stripe/Paddle and
+flip the plan from your webhook instead.
+
+### Seed data note
+
+The 13 job listings are curated demo data (fictional companies and contact emails) used to
+exercise the full flow. Replace `src/data/jobs.json` / the `jobs` table with real listings (or an
+ingestion job) before launch.
+
+## How the AI and fallbacks work
+
+All three generators live in `src/lib/ai.server.ts` and `src/lib/features.ts`.
+
+- If `OPENAI_API_KEY` is set, the server asks OpenAI for strict JSON (temperature 0.3, JSON
+  response format) using the job details + the candidate's CV.
+- If the key is missing, the request fails, or the response is malformed, the deterministic
+  generator is used and the response is tagged `source: 'fallback'` (shown as "Deterministic mode"
+  in the UI).
+- **Grounding rule:** deterministic answers quote or paraphrase only sentences from the CV, and the
+  AI prompts explicitly forbid inventing employers, schools, dates, metrics, or skills.
+- Recruiter emails always come from the `jobs.recruiter_contacts` column — the AI never generates
+  contact addresses.
+
+## Project structure
+
+```
+src/
+  routes/               TanStack Start file routes
+    __root.tsx          Shell, nav/footer, session context (beforeLoad → getSessionFn)
+    index.tsx           Landing page
+    jobs.index.tsx      Job board with ?q= and ?level= search params
+    jobs.$jobId.tsx     Job detail + 3-panel workspace
+    _authed.tsx         Pathless auth guard (redirects to /login)
+    _authed/profile.tsx CV upload (PDF/paste), target role, experience level
+    _authed/saved.tsx   Shortlist
+    _authed/upgrade.tsx Pricing + demo checkout
+    login.tsx / signup.tsx / logout.tsx / auth.callback.tsx
+  server/               Server functions (server-side auth, limits, AI calls)
+    auth.ts             login / signup / Google OAuth / callback / session
+    jobs.ts             list, job workspace, save/unsave, saved list
+    features.ts         runReadiness / runApplyKit / runBlueprint (enforces free limits)
+    profile.ts          save profile, extract text from PDF
+    billing.ts          demo upgrade → activate_pro()
+  lib/
+    cv.ts               deterministic CV analysis (keywords, sections, metrics, evidence)
+    features.ts         deterministic generators for all three panels
+    ai.server.ts        OpenAI JSON calls + validation + fallback
+    supabase.server.ts  @supabase/ssr server client (cookies)
+    session.server.ts   loadSession(): user + profile + plan
+    limits.ts           free-tier limits and pricing constants
+    types.ts            shared types
+  components/           Navbar, JobCard, ScoreRing, JobWorkspace, PricingCards, ui/*
+  data/jobs.json        seed job catalogue
+supabase/migrations/    SQL schema + seed
+scripts/gen-seed.mjs    regenerates 0002_seed_jobs.sql from jobs.json
+```
+
+## Security model
+
+- **RLS on every table.** Profiles, saved jobs, checks, kits and blueprints are readable/writable
+  only by their owner (`auth.uid()`). Jobs are public read.
+- **Subscriptions are read-only for users.** The only write path is `activate_pro()` (security
+  definer, revokes public execute, grants authenticated) — the demo checkout.
+- **The paywall is enforced in server functions**, not the UI: free users get `contactsLocked:
+  true` with an empty `contacts` array. The emails are not serialized to the client.
+- **Login redirects are sanitized** (`safeRedirectPath`) to same-origin paths only.
+- **Inputs are constrained** in validators (lengths, enum checks) and CV text is capped at 30k chars.
+
+## Acceptance checklist
+
+- [x] Sign up / sign in (email + password, Google OAuth)
+- [x] Upload a CV as PDF (text extracted) or paste it; saved to profile
+- [x] Browse curated entry/mid remote jobs; filter by keyword + level
+- [x] Open a job and run all three panels end to end
+- [x] Readiness Check returns a score and ≥1 actionable task with a score boost
+- [x] Apply Kit returns tailored answers grounded in the CV + a cover letter
+- [x] Winner Blueprint returns typical profile, must-have keywords, standout signals, rejection reasons
+- [x] Free tier enforces 3 checks/month, 1 Apply Kit, 20 saved jobs; emails hidden
+- [x] Pro tier unlocks recruiter emails (`mailto:` links)
+- [x] Upgrade flips the user to Pro and emails become visible
+- [x] Saved jobs persist across reloads (Postgres)
+- [x] Runs locally with `npm run dev`, builds with `npm run build`

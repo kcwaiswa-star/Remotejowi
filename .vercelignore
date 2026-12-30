@@ -1,0 +1,10 @@
+.env
+.env.local
+.env.*.local
+node_modules
+.output
+.vercel
+.tanstack
+dist
+.git
+README.md
