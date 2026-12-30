@@ -26,6 +26,21 @@ create table if not exists public.subscriptions (
 );
 
 -- --------------------------------------------------------------------- jobs
+-- If an older stub `jobs` table exists (e.g. from an earlier prototype), move it
+-- aside instead of dropping any data, then create the real schema below.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.tables
+    where table_schema = 'public' and table_name = 'jobs'
+  ) and not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'jobs' and column_name = 'title'
+  ) then
+    alter table public.jobs rename to jobs_legacy_stub;
+  end if;
+end $$;
+
 create table if not exists public.jobs (
   id text primary key,
   title text not null,
